@@ -2,6 +2,8 @@
 import { mock, mockReset } from 'jest-mock-extended'
 import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
+import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
+import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
@@ -36,6 +38,7 @@ import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCre
 describe('ResetUserPassword', () => {
   const mockedUserRepository = mock<UserRepositoryInterface>()
   const mockedCredentialRepository = mock<UserCredentialRepositoryInterface>()
+  const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedVerificationTokenRepository = mock<VerificationTokenRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
   const mockedVerifyTokenService = mock<VerifyTokenService>()
@@ -69,6 +72,7 @@ describe('ResetUserPassword', () => {
     return new ResetUserPassword(
       mockedUserRepository,
       mockedCredentialRepository,
+      mockedSessionRepository,
       mockedVerificationTokenRepository,
       mockedDomainEventRepository,
       mockedVerifyTokenService,
@@ -84,6 +88,7 @@ describe('ResetUserPassword', () => {
     jest.restoreAllMocks()
     mockReset(mockedUserRepository)
     mockReset(mockedCredentialRepository)
+    mockReset(mockedSessionRepository)
     mockReset(mockedVerificationTokenRepository)
     mockReset(mockedDomainEventRepository)
     mockReset(mockedVerifyTokenService)
@@ -130,8 +135,9 @@ describe('ResetUserPassword', () => {
     userCredentialBuilder = new UserCredentialTestBuilder().withUserId(validUserId).withPasswordHash(oldPasswordHash)
     const expectedCredential = userCredentialBuilder.build()
 
-    mockedUserRepository.findByEmail.mockResolvedValue(expectedUser)
+    mockedUserRepository.findByEmailWithLock.mockResolvedValue(expectedUser)
     mockedCredentialRepository.findByUserId.mockResolvedValue(expectedCredential)
+    mockedSessionRepository.findUserActiveSessions.mockResolvedValue([])
 
     mockedDomainEventFactory.createPasswordResetEvent.mockReturnValue(mockedExpectedDomainEvent)
   })
@@ -152,7 +158,7 @@ describe('ResetUserPassword', () => {
       expect(mockedUnitOfWork.runInTransaction).toHaveBeenCalledTimes(1)
       expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
       expect(mockedVerifyTokenService.verify).toHaveBeenCalledTimes(1)
-      expect(mockedUserRepository.findByEmail).toHaveBeenCalledTimes(1)
+      expect(mockedUserRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
       expect(mockedCredentialRepository.findByUserId).toHaveBeenCalledTimes(1)
       expect(mockedHasherService.compare).toHaveBeenCalledTimes(1)
       expect(mockedHasherService.hash).toHaveBeenCalledTimes(1)
@@ -197,6 +203,51 @@ describe('ResetUserPassword', () => {
 
       expect(result.success).toBe(true)
       expect(result['value']).toBeUndefined()
+    })
+  })
+
+  describe('session revocation', () => {
+    it('should revoke every active session of the user after resetting the password', async () => {
+      const activeSessions = [
+        new UserSessionTestBuilder().withUserId(validUserId).withRevokedAt(null).withExpiresAt(futureDate).build(),
+        new UserSessionTestBuilder().withUserId(validUserId).withRevokedAt(null).withExpiresAt(futureDate).build(),
+      ]
+      mockedSessionRepository.findUserActiveSessions.mockResolvedValue(activeSessions)
+
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(true)
+      expect(mockedSessionRepository.findUserActiveSessions).toHaveBeenCalledWith(validUserId, now, fakeContext)
+      expect(mockedSessionRepository.save).toHaveBeenCalledTimes(1)
+
+      const [savedSessions, sessionCtx] = mockedSessionRepository.save.mock.calls[0]
+      expect(savedSessions).toHaveLength(2)
+      expect(savedSessions.every((session) => session.revokedAt?.getTime() === now.getTime())).toBe(true)
+      expect(sessionCtx).toBe(fakeContext)
+    })
+
+    it('should not save sessions when the user has no active sessions', async () => {
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(true)
+      expect(mockedSessionRepository.findUserActiveSessions).toHaveBeenCalledTimes(1)
+      expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+    })
+
+    it('should not revoke sessions when the new password is the same as the current one', async () => {
+      mockedHasherService.compare.mockResolvedValue(true)
+
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(false)
+      expect(mockedSessionRepository.findUserActiveSessions).not.toHaveBeenCalled()
+      expect(mockedSessionRepository.save).not.toHaveBeenCalled()
     })
   })
 
@@ -408,7 +459,7 @@ describe('ResetUserPassword', () => {
           purpose: VerificationTokenPurpose.resetPassword().value,
           verificationTokenId: validTokenId.value,
         })
-        expect(mockedUserRepository.findByEmail).not.toHaveBeenCalled()
+        expect(mockedUserRepository.findByEmailWithLock).not.toHaveBeenCalled()
       })
 
       it('should throw exception when entity returns a unexpected VerificationTokenDomainException', async () => {
@@ -432,7 +483,7 @@ describe('ResetUserPassword', () => {
 
     describe('when user or credential issues occur', () => {
       it('should return userNotFound error when user does not exist', async () => {
-        mockedUserRepository.findByEmail.mockResolvedValue(null)
+        mockedUserRepository.findByEmailWithLock.mockResolvedValue(null)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -450,7 +501,7 @@ describe('ResetUserPassword', () => {
 
       it('should return userDisabled error when user is not active', async () => {
         const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
-        mockedUserRepository.findByEmail.mockResolvedValue(inactiveUser)
+        mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)

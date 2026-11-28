@@ -467,6 +467,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       useFactory: (
         userRepository: UserRepositoryInterface,
         credentialRepository: UserCredentialRepositoryInterface,
+        sessionRepository: UserSessionRepositoryInterface,
         verificationTokenRepository: VerificationTokenRepositoryInterface,
         domainEventRepository: DomainEventRepositoryInterface,
         verifyTokenService: VerifyTokenService,
@@ -479,6 +480,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         new ResetUserPassword(
           userRepository,
           credentialRepository,
+          sessionRepository,
           verificationTokenRepository,
           domainEventRepository,
           verifyTokenService,
@@ -491,6 +493,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       inject: [
         USER_REPOSITORY,
         USER_CREDENTIAL_REPOSITORY,
+        USER_SESSION_REPOSITORY,
         VERIFICATION_TOKEN_REPOSITORY,
         DOMAIN_EVENT_REPOSITORY,
         VERIFY_TOKEN_DOMAIN_SERVICE,

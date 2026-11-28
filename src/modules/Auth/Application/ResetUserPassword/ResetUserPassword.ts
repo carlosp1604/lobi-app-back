@@ -7,6 +7,7 @@ import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceI
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
 import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
+import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
 import { UserPassword } from '~/src/modules/Auth/Domain/ValueObject/UserPassword'
@@ -32,6 +33,7 @@ export class ResetUserPassword {
   constructor(
     private readonly userRepository: UserRepositoryInterface,
     private readonly userCredentialRepository: UserCredentialRepositoryInterface,
+    private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly verificationTokenRepository: VerificationTokenRepositoryInterface,
     private readonly domainEventRepository: DomainEventRepositoryInterface,
     private readonly verifyTokenService: VerifyTokenService,
@@ -83,7 +85,8 @@ export class ResetUserPassword {
         return fail(ResetUserPasswordApplicationError.invalidToken())
       }
 
-      const user = await this.userRepository.findByEmail(email.value, context)
+      // The user row is locked to serialize with login/refresh, so no new session can be created while the existing ones are revoked
+      const user = await this.userRepository.findByEmailWithLock(email.value, context)
 
       if (!user) {
         this.loggerService.warn('Data anomaly detected', {
@@ -135,8 +138,19 @@ export class ResetUserPassword {
         now,
       )
 
+      const activeSessions = await this.sessionRepository.findUserActiveSessions(user.id, now, context)
+
+      for (const session of activeSessions) {
+        session.revoke(now)
+      }
+
       await this.userCredentialRepository.update(userCredential, context)
       await this.verificationTokenRepository.update(verificationToken, context)
+
+      if (activeSessions.length > 0) {
+        await this.sessionRepository.save(activeSessions, context)
+      }
+
       await this.domainEventRepository.save(domainEvent, context)
 
       return success(undefined)

@@ -22,6 +22,9 @@ import { TypeOrmUnitOfWork } from '~/src/modules/Shared/Infrastructure/TypeOrmUn
 import { PostgreSqlDomainEventRepository } from '~/src/modules/Shared/Infrastructure/PostgreSqlDomainEventRepository'
 import { PostgreSqlVerificationTokenRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlVerificationTokenRepository'
 import { PostgreSqlUserCredentialRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserCredentialRepository'
+import { PostgreSqlUserSessionRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserSessionRepository'
+import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
+import { makeRawSession } from '~/src/test/modules/Auth/Infrastructure/UserSessionRawTestMaker'
 import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
 import { ClockServiceMock } from '~/src/test/utils/ClockServiceMock'
@@ -51,6 +54,7 @@ describe('ResetUserPassword', () => {
   let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
   let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
   let domainEventDatabaseHelper: DomainEventDatabaseHelper
+  let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
   let existingRawToken: VerificationTokenRawModel
   let existingRawUser: UserRawModelWithRelations
@@ -79,6 +83,7 @@ describe('ResetUserPassword', () => {
     userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(runner.manager)
     verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(runner.manager)
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
+    userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
     const tokenHash = await passwordHasher.hash(validTokenValue.value)
     const oldPasswordHash = await passwordHasher.hash(oldPassword.value)
@@ -120,6 +125,7 @@ describe('ResetUserPassword', () => {
     return new ResetUserPassword(
       new PostgresqlUserRepository(mockedResolver),
       new PostgreSqlUserCredentialRepository(mockedResolver),
+      new PostgreSqlUserSessionRepository(mockedResolver),
       new PostgreSqlVerificationTokenRepository(mockedResolver),
       new PostgreSqlDomainEventRepository(mockedResolver),
       verifyTokenService,
@@ -194,6 +200,75 @@ describe('ResetUserPassword', () => {
       expect(createdEvent.name).toBe(DomainEventName.successfulResetPassword().value)
       expect(createdEvent.aggregate_type).toBe(DomainEventAggregateType.user().value)
       expect(createdEvent.aggregate_id).toBe(existingRawUser.id)
+    })
+  })
+
+  describe('session revocation', () => {
+    beforeEach(async () => {
+      await verificationTokenDatabaseHelper.save(existingRawToken)
+      await userDatabaseHelper.save(existingRawUser)
+      await userCredentialDatabaseHelper.save(existingRawCredential)
+    })
+
+    it('should revoke all active sessions of the user and leave other users sessions untouched', async () => {
+      const futureDate = new Date(now.getTime() + 24 * 3600 * 1000)
+      const pastDate = new Date(now.getTime() - 3600 * 1000)
+
+      const otherRawUser = makeRawUser({
+        email: EmailAddressMother.random().value,
+        username: UserUsernameMother.random().value,
+        name: UserNameMother.random().value,
+        role: UserRole.sportsman().value,
+        status: UserStatus.active().value,
+      })
+      await userDatabaseHelper.save(otherRawUser)
+
+      const activeSessionA = makeRawSession({
+        user_id: existingRawUser.id,
+        expires_at: futureDate,
+        created_at: pastDate,
+        updated_at: pastDate,
+      })
+      const activeSessionB = makeRawSession({
+        user_id: existingRawUser.id,
+        expires_at: futureDate,
+        created_at: pastDate,
+        updated_at: pastDate,
+      })
+      const alreadyRevokedSession = makeRawSession({
+        user_id: existingRawUser.id,
+        expires_at: futureDate,
+        revoked_at: pastDate,
+        created_at: pastDate,
+        updated_at: pastDate,
+      })
+      const otherUserSession = makeRawSession({
+        user_id: otherRawUser.id,
+        expires_at: futureDate,
+        created_at: pastDate,
+        updated_at: pastDate,
+      })
+
+      await userSessionDatabaseHelper.save([activeSessionA, activeSessionB, alreadyRevokedSession, otherUserSession])
+
+      const useCase = buildUseCase()
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(true)
+
+      const remainingActiveSessions = await userSessionDatabaseHelper.findActiveSessions(existingRawUser.id, now)
+      expect(remainingActiveSessions).toHaveLength(0)
+
+      const revokedA = await userSessionDatabaseHelper.findById(activeSessionA.id)
+      const revokedB = await userSessionDatabaseHelper.findById(activeSessionB.id)
+      expect(revokedA!.revoked_at).toEqual(now)
+      expect(revokedB!.revoked_at).toEqual(now)
+
+      const untouchedRevoked = await userSessionDatabaseHelper.findById(alreadyRevokedSession.id)
+      expect(untouchedRevoked!.revoked_at).toEqual(pastDate)
+
+      const otherUserActiveSessions = await userSessionDatabaseHelper.findActiveSessions(otherRawUser.id, now)
+      expect(otherUserActiveSessions).toHaveLength(1)
     })
   })
 
