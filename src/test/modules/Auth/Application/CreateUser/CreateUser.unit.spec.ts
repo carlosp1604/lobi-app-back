@@ -141,7 +141,7 @@ describe('CreateUser', () => {
 
     const expectedVerificationToken = verificationTokenBuilder.build()
     mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expectedVerificationToken)
-    mockedVerificationTokenRepository.consume.mockResolvedValue(true)
+    mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.build())
     mockedVerifyTokenService.verify.mockResolvedValue(true)
     mockedUserRepository.checkEmailExists.mockResolvedValue(false)
     mockedUserRepository.checkUsernameExists.mockResolvedValue(false)
@@ -226,7 +226,8 @@ describe('CreateUser', () => {
       expect(mockedUserRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedProfileRepository.saveSportsmanProfile).toHaveBeenCalledTimes(1)
       expect(mockedCredentialRepository.save).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.consume).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledWith(request.email, fakeContext)
+      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedLogger.warn).not.toHaveBeenCalled()
 
@@ -253,7 +254,7 @@ describe('CreateUser', () => {
       expect(mockedUserRepository.save).toHaveBeenCalledWith(expectedUser, fakeContext)
       expect(mockedCredentialRepository.save).toHaveBeenCalledWith(expectedUserCredential, fakeContext)
       expect(mockedProfileRepository.saveSportsmanProfile).toHaveBeenCalledWith(expectedSportsmanProfile, fakeContext)
-      expect(mockedVerificationTokenRepository.consume).toHaveBeenCalledWith(usedVerificationToken, fakeContext)
+      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledWith(usedVerificationToken, fakeContext)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledWith(successfulSignupEvent, fakeContext)
     }
 
@@ -546,9 +547,9 @@ describe('CreateUser', () => {
       })
     })
 
-    describe('when the verification token is consumed concurrently', () => {
-      it('should return tokenAlreadyUsed and persist nothing when the token could not be consumed', async () => {
-        mockedVerificationTokenRepository.consume.mockResolvedValue(false)
+    describe('when the verification token changes concurrently', () => {
+      it('should return tokenAlreadyUsed and persist nothing when the token was used concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.withUsedAt(now).build())
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -557,11 +558,41 @@ describe('CreateUser', () => {
         expect(result['error']).toStrictEqual(
           CreateUserApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
         )
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return invalidToken and persist nothing when the token was replaced concurrently', async () => {
+        const replacementToken = verificationTokenBuilder.withId(IdentifierMother.valid()).build()
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(replacementToken)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(CreateUserApplicationError.invalidToken())
         expect(mockedLogger.warn).toHaveBeenCalledWith('Signup rejected', {
           email: validEmail.value,
           verificationTokenId: validVerificationTokenId.value,
-          reason: 'Verification token was consumed by a concurrent request',
+          reason: 'Verification token was replaced while the request was being processed',
         })
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return invalidToken and persist nothing when the token was deleted concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(null)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(CreateUserApplicationError.invalidToken())
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
         expect(mockedUserRepository.save).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
         expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
@@ -622,7 +653,7 @@ describe('CreateUser', () => {
 
         assertLoggerCall(true, true)
         expect(mockedUserRepository.save).not.toHaveBeenCalled()
-        expect(mockedVerificationTokenRepository.consume).not.toHaveBeenCalled()
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
       })
     })
 

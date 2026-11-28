@@ -212,68 +212,6 @@ describe('PostgreSqlVerificationTokenRepository', () => {
     })
   })
 
-  describe('consume', () => {
-    let runner: QueryRunner
-    let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
-    let verificationTokenTestBuilder = new VerificationTokenTestBuilder()
-
-    withTransaction((queryRunner) => {
-      runner = queryRunner
-    })
-
-    beforeEach(() => {
-      verificationTokenDatabaseHelper = buildVerificationTokenDatabaseHelper(runner.manager)
-      verificationTokenTestBuilder = new VerificationTokenTestBuilder()
-        .withId(verificationTokenId)
-        .withEmail(email)
-        .withTokenHash(verificationTokenTokenHash)
-        .withPurpose(verificationTokenPurpose)
-        .withCreatedAt(now)
-        .withExpiresAt(futureExpiresAt)
-    })
-
-    it('should consume an unused token and return true', async () => {
-      const { context, repository } = buildRepositoryAndContext(runner.manager)
-
-      await verificationTokenDatabaseHelper.save(makeRawVerificationToken({ ...baseRawVerificationToken, used_at: null }))
-
-      const consumed = await repository.consume(verificationTokenTestBuilder.withUsedAt(now).build(), context)
-
-      expect(consumed).toBe(true)
-
-      const foundVerificationToken = await verificationTokenDatabaseHelper.findById(verificationTokenId.value)
-      expect(foundVerificationToken!.used_at).toEqual(now)
-    })
-
-    it('should return false and keep the original usage date when the token was already consumed', async () => {
-      const { context, repository } = buildRepositoryAndContext(runner.manager)
-
-      const firstUsage = new Date(now.getTime() - 60 * 1000)
-      await verificationTokenDatabaseHelper.save(makeRawVerificationToken({ ...baseRawVerificationToken, used_at: firstUsage }))
-
-      const consumed = await repository.consume(verificationTokenTestBuilder.withUsedAt(now).build(), context)
-
-      expect(consumed).toBe(false)
-
-      const foundVerificationToken = await verificationTokenDatabaseHelper.findById(verificationTokenId.value)
-      expect(foundVerificationToken!.used_at).toEqual(firstUsage)
-    })
-
-    it('should return false when the token does not exist', async () => {
-      const { context, repository } = buildRepositoryAndContext(runner.manager)
-
-      const consumed = await repository.consume(verificationTokenTestBuilder.withUsedAt(now).build(), context)
-
-      expect(consumed).toBe(false)
-    })
-
-    it('should throw when the token was not marked as used', async () => {
-      const { context, repository } = buildRepositoryAndContext(runner.manager)
-
-      await expect(repository.consume(verificationTokenTestBuilder.withUsedAt(null).build(), context)).rejects.toThrow()
-    })
-  })
-
   describe('delete', () => {
     let runner: QueryRunner
     let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper

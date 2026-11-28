@@ -122,7 +122,7 @@ describe('ResetUserPassword', () => {
 
     const expectedVerificationToken = verificationTokenBuilder.build()
     mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expectedVerificationToken)
-    mockedVerificationTokenRepository.consume.mockResolvedValue(true)
+    mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.build())
     mockedVerifyTokenService.verify.mockResolvedValue(true)
 
     userTestBuilder = new UserTestBuilder()
@@ -167,7 +167,8 @@ describe('ResetUserPassword', () => {
       expect(mockedHasherService.hash).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventFactory.createPasswordResetEvent).toHaveBeenCalledTimes(1)
       expect(mockedCredentialRepository.update).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.consume).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledWith(validEmail.value, fakeContext)
+      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedLogger.warn).not.toHaveBeenCalled()
       expect(mockedLogger.error).not.toHaveBeenCalled()
@@ -185,7 +186,7 @@ describe('ResetUserPassword', () => {
       expect(updatedCredential.lastModifiedAt).toEqual(now)
       expect(credentialCtx).toBe(fakeContext)
 
-      const [tokenAfterUpdate, tokenCtx] = mockedVerificationTokenRepository.consume.mock.calls[0]
+      const [tokenAfterUpdate, tokenCtx] = mockedVerificationTokenRepository.update.mock.calls[0]
       expect(tokenAfterUpdate.usedAt).toEqual(now)
       expect(tokenCtx).toBe(fakeContext)
 
@@ -559,27 +560,57 @@ describe('ResetUserPassword', () => {
     })
 
     describe('when state changes concurrently', () => {
-      it('should return tokenAlreadyUsed and not update the credential when the token could not be consumed', async () => {
-        mockedVerificationTokenRepository.consume.mockResolvedValue(false)
+      it('should return tokenAlreadyUsed and persist nothing when the token was used concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.withUsedAt(now).build())
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
 
-        expect(result).toEqual({
-          success: false,
-          error: ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
-        })
-        expect(mockedLogger.warn).toHaveBeenCalledWith('Password reset rejected', {
-          email: validEmail.value,
-          verificationTokenId: validTokenId.value,
-          reason: 'Verification token was consumed by a concurrent request',
-        })
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(
+          ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
+        )
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
         expect(mockedSessionRepository.save).not.toHaveBeenCalled()
         expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
 
-      it('should return userDisabled and not consume the token when the user is disabled before the transaction starts', async () => {
+      it('should return invalidToken and persist nothing when the token was replaced concurrently', async () => {
+        const replacementToken = verificationTokenBuilder.withId(IdentifierMother.valid()).build()
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(replacementToken)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(ResetUserPasswordApplicationError.invalidToken())
+        expect(mockedLogger.warn).toHaveBeenCalledWith('Password reset rejected', {
+          email: validEmail.value,
+          verificationTokenId: validTokenId.value,
+          reason: 'Verification token was replaced while the request was being processed',
+        })
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return invalidToken and persist nothing when the token was deleted concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(null)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(ResetUserPasswordApplicationError.invalidToken())
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return userDisabled and not use the token when the user is disabled before the transaction starts', async () => {
         const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
         mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
 
@@ -590,7 +621,8 @@ describe('ResetUserPassword', () => {
           success: false,
           error: ResetUserPasswordApplicationError.userDisabled(),
         })
-        expect(mockedVerificationTokenRepository.consume).not.toHaveBeenCalled()
+        expect(mockedVerificationTokenRepository.findByEmailWithLock).not.toHaveBeenCalled()
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
       })
     })

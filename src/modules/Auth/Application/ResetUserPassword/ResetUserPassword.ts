@@ -1,4 +1,5 @@
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
+import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddress'
 import { Result, success, fail } from '~/src/modules/Shared/Domain/Result'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
@@ -120,20 +121,15 @@ export class ResetUserPassword {
         return fail(ResetUserPasswordApplicationError.userDoesNotHaveCredentials())
       }
 
-      verificationToken.markAsUsed(now, email, VerificationTokenPurpose.resetPassword())
+      const lockTokenResult = await this.lockAndRevalidateToken(verificationToken, email, now, context)
 
-      // Consumed atomically, so two concurrent resets can never reuse the same verification code
-      const tokenConsumed = await this.verificationTokenRepository.consume(verificationToken, context)
-
-      if (!tokenConsumed) {
-        this.loggerService.warn('Password reset rejected', {
-          email: email.value,
-          verificationTokenId: verificationToken.id.value,
-          reason: 'Verification token was consumed by a concurrent request',
-        })
-
-        return fail(ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message))
+      if (!lockTokenResult.success) {
+        return lockTokenResult
       }
+
+      const lockedVerificationToken = lockTokenResult.value
+
+      lockedVerificationToken.markAsUsed(now, email, VerificationTokenPurpose.resetPassword())
 
       userCredential.updatePasswordHash(newPasswordHash, now)
 
@@ -153,6 +149,7 @@ export class ResetUserPassword {
       }
 
       await this.userCredentialRepository.update(userCredential, context)
+      await this.verificationTokenRepository.update(lockedVerificationToken, context)
 
       if (activeSessions.length > 0) {
         await this.sessionRepository.save(activeSessions, context)
@@ -197,6 +194,37 @@ export class ResetUserPassword {
     }
 
     return success(verificationToken)
+  }
+
+  /**
+   * Reads the token again under a row lock, so concurrent requests are serialized and the domain decides
+   * whether it can still be used (it may have been used or replaced since it was verified)
+   */
+  private async lockAndRevalidateToken(
+    verifiedToken: VerificationToken,
+    email: EmailAddress,
+    now: Date,
+    context: TxContext,
+  ): Promise<Result<VerificationToken, ResetUserPasswordApplicationError>> {
+    const lockedVerificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
+
+    if (!lockedVerificationToken || !lockedVerificationToken.id.equals(verifiedToken.id)) {
+      this.loggerService.warn('Password reset rejected', {
+        email: email.value,
+        verificationTokenId: verifiedToken.id.value,
+        reason: 'Verification token was replaced while the request was being processed',
+      })
+
+      return fail(ResetUserPasswordApplicationError.invalidToken())
+    }
+
+    const validateTokenResult = lockedVerificationToken.validate(now, email, VerificationTokenPurpose.resetPassword())
+
+    if (!validateTokenResult.success) {
+      return this.handleDomainError(validateTokenResult.error, lockedVerificationToken, email)
+    }
+
+    return success(lockedVerificationToken)
   }
 
   private async findAndValidateUser(email: EmailAddress): Promise<Result<User, ResetUserPasswordApplicationError>> {

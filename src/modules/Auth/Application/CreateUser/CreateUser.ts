@@ -80,6 +80,14 @@ export class CreateUser {
     const passwordHash = PasswordHash.fromString(passwordHashString)
 
     return this.unitOfWork.runInTransaction(async (context: TxContext) => {
+      const lockTokenResult = await this.lockAndRevalidateToken(verificationToken, email, now, context)
+
+      if (!lockTokenResult.success) {
+        return lockTokenResult
+      }
+
+      const lockedVerificationToken = lockTokenResult.value
+
       const emailExists = await this.userRepository.checkEmailExists(email, context)
       const usernameExists = await this.userRepository.checkUsernameExists(username, context)
 
@@ -104,20 +112,7 @@ export class CreateUser {
         return fail(CreateUserApplicationError.duplicatedData(errors))
       }
 
-      verificationToken.markAsUsed(now, email, VerificationTokenPurpose.createAccount())
-
-      // Consumed atomically, so two concurrent signups can never reuse the same verification code
-      const tokenConsumed = await this.verificationTokenRepository.consume(verificationToken, context)
-
-      if (!tokenConsumed) {
-        this.loggerService.warn('Signup rejected', {
-          email: email.value,
-          verificationTokenId: verificationToken.id.value,
-          reason: 'Verification token was consumed by a concurrent request',
-        })
-
-        return fail(CreateUserApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message))
-      }
+      lockedVerificationToken.markAsUsed(now, email, VerificationTokenPurpose.createAccount())
 
       const userId = Identifier.create(this.idGeneratorService.generateId())
       const user = User.create(userId, email, username, name, userRole, now)
@@ -150,6 +145,7 @@ export class CreateUser {
         await this.profileRepository.saveOwnerProfile(ownerProfile, context)
       }
 
+      await this.verificationTokenRepository.update(lockedVerificationToken, context)
       await this.domainEventRepository.save(domainEvent, context)
 
       return success(undefined)
@@ -190,6 +186,37 @@ export class CreateUser {
     }
 
     return success(verificationToken)
+  }
+
+  /**
+   * Reads the token again under a row lock, so concurrent requests are serialized and the domain decides
+   * whether it can still be used (it may have been used or replaced since it was verified)
+   */
+  private async lockAndRevalidateToken(
+    verifiedToken: VerificationToken,
+    email: EmailAddress,
+    now: Date,
+    context: TxContext,
+  ): Promise<Result<VerificationToken, CreateUserApplicationError>> {
+    const lockedVerificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
+
+    if (!lockedVerificationToken || !lockedVerificationToken.id.equals(verifiedToken.id)) {
+      this.loggerService.warn('Signup rejected', {
+        email: email.value,
+        verificationTokenId: verifiedToken.id.value,
+        reason: 'Verification token was replaced while the request was being processed',
+      })
+
+      return fail(CreateUserApplicationError.invalidToken())
+    }
+
+    const validateTokenResult = lockedVerificationToken.validate(now, email, VerificationTokenPurpose.createAccount())
+
+    if (!validateTokenResult.success) {
+      return this.handleDomainError(validateTokenResult.error, lockedVerificationToken, email)
+    }
+
+    return success(lockedVerificationToken)
   }
 
   private validateInput(request: CreateUserApplicationRequestDto): Result<ValidatedCreateUserInput, CreateUserApplicationError> {
