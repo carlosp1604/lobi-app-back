@@ -1,6 +1,6 @@
 /* eslint @typescript-eslint/unbound-method: 0 */
 import { mock, mockReset } from 'jest-mock-extended'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
@@ -21,8 +21,8 @@ import { ResetUserPasswordApplicationRequestDto } from '~/src/modules/Auth/Appli
 import { VerificationTokenTestBuilder } from '~/src/test/modules/Auth/Domain/VerificationTokenTestBuilder'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
 import { VerificationTokenPurpose } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenPurpose'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { UserCredentialTestBuilder } from '~/src/test/modules/Auth/Domain/UserCredentialTestBuilder'
 import {
   ResetUserPasswordApplicationError,
@@ -36,7 +36,7 @@ import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainE
 import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCredentialDomainException'
 
 describe('ResetUserPassword', () => {
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedCredentialRepository = mock<UserCredentialRepositoryInterface>()
   const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedVerificationTokenRepository = mock<VerificationTokenRepositoryInterface>()
@@ -65,7 +65,7 @@ describe('ResetUserPassword', () => {
 
   let baseRequest: ResetUserPasswordApplicationRequestDto
   let verificationTokenBuilder: VerificationTokenTestBuilder
-  let userTestBuilder: UserTestBuilder
+  let userTestBuilder: IdentityTestBuilder
   let userCredentialBuilder: UserCredentialTestBuilder
 
   const buildUseCase = () => {
@@ -125,11 +125,7 @@ describe('ResetUserPassword', () => {
     mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.build())
     mockedVerifyTokenService.verify.mockResolvedValue(true)
 
-    userTestBuilder = new UserTestBuilder()
-      .withId(validUserId)
-      .withEmail(validEmail)
-      .withStatus(UserStatus.active())
-      .withDeletedAt(null)
+    userTestBuilder = new IdentityTestBuilder().withId(validUserId).withEmail(validEmail).withStatus(IdentityStatus.active())
 
     const expectedUser = userTestBuilder.build()
 
@@ -507,7 +503,7 @@ describe('ResetUserPassword', () => {
       })
 
       it('should return userDisabled error when user is not active', async () => {
-        const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
+        const inactiveUser = userTestBuilder.withStatus(IdentityStatus.deactivated()).build()
         mockedUserRepository.findByEmail.mockResolvedValue(inactiveUser)
 
         const useCase = buildUseCase()
@@ -611,7 +607,7 @@ describe('ResetUserPassword', () => {
       })
 
       it('should return userDisabled and not use the token when the user is disabled before the transaction starts', async () => {
-        const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
+        const inactiveUser = userTestBuilder.withStatus(IdentityStatus.deactivated()).build()
         mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
 
         const useCase = buildUseCase()

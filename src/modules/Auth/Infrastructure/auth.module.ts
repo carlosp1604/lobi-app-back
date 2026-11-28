@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
 import { LOGGER_FACTORY } from '~/src/modules/Shared/Infrastructure/logger.module'
 import { AuthController } from '~/src/modules/Auth/Infrastructure/auth.controller'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
@@ -7,7 +7,7 @@ import {
   AUTH_DOMAIN_EVENT_FACTORY,
   CLIENT_METADATA_SERVICE,
   CLOSE_USER_SESSION,
-  CREATE_USER,
+  REGISTER_IDENTITY,
   DEVICE_LOCATION_RESOLVER,
   DOMAIN_EVENT_REPOSITORY,
   EMAIL_SENDER_SERVICE,
@@ -28,8 +28,7 @@ import {
   TOKEN_GENERATOR,
   UA_PARSER,
   USER_CREDENTIAL_REPOSITORY,
-  USER_PROFILE_REPOSITORY,
-  USER_REPOSITORY,
+  IDENTITY_REPOSITORY,
   USER_SECURITY_FINDER,
   USER_SESSION_POLICY_MANAGER_SERVICE,
   USER_SESSION_REPOSITORY,
@@ -45,7 +44,7 @@ import { JWTokenGeneratorApplicationService } from '~/src/modules/Auth/Infrastru
 import { HmacHasherService } from '~/src/modules/Auth/Infrastructure/Services/HmacHasherService'
 import { IpAddressIpValidatorService } from '~/src/modules/Shared/Infrastructure/Services/IpAddressIpValidatorService'
 import { MaxSessionsPolicy } from '~/src/modules/Auth/Application/Policies/MaxUserSessionPolicy'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
@@ -60,7 +59,7 @@ import { LoginUser } from '~/src/modules/Auth/Application/LoginUser/LoginUser'
 import { CLOCK_SERVICE, ID_GENERATOR } from '~/src/modules/Shared/Infrastructure/shared.tokens'
 import { TYPEORM_MANAGER_RESOLVER, UNIT_OF_WORK } from '~/src/db/config/typeorm.tokens'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { UserEntity } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityEntity } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 import { UserSessionEntity } from '~/src/modules/Auth/Infrastructure/Entities/user-session.entity'
 import { UserCredentialEntity } from '~/src/modules/Auth/Infrastructure/Entities/user-credential.entity'
 import { DomainEventEntity } from '~/src/modules/Shared/Infrastructure/Entities/domain-event.entity'
@@ -81,11 +80,7 @@ import { GenerateVerificationToken } from '~/src/modules/Auth/Application/Genera
 import { VerificationTokenEntity } from '~/src/modules/Auth/Infrastructure/Entities/verification-token.entity'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
 import { ValidateVerificationToken } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationToken'
-import { PostgreSqlProfileRepository } from '~/src/modules/User/Infrastructure/Profile/PostgreSqlProfileRepository'
-import { ProfileRepositoryInterface } from '~/src/modules/User/Domain/Profile/ProfileRepositoryInterface'
-import { CreateUser } from '~/src/modules/Auth/Application/CreateUser/CreateUser'
-import { SportsmanProfileEntity } from '~/src/modules/User/Infrastructure/Entities/Profiles/sportsman-profile.entity'
-import { OwnerProfileEntity } from '~/src/modules/User/Infrastructure/Entities/Profiles/owner-profile.entity'
+import { RegisterIdentity } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentity'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
 import { LoggerFactoryInterface } from '~/src/modules/Shared/Domain/LoggerFactoryInterface'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
@@ -104,29 +99,14 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
 @Module({
   imports: [
     ConfigModule,
-    TypeOrmModule.forFeature([
-      UserEntity,
-      UserSessionEntity,
-      UserCredentialEntity,
-      DomainEventEntity,
-      VerificationTokenEntity,
-      SportsmanProfileEntity,
-      OwnerProfileEntity,
-    ]),
+    TypeOrmModule.forFeature([IdentityEntity, UserSessionEntity, UserCredentialEntity, DomainEventEntity, VerificationTokenEntity]),
   ],
   controllers: [AuthController],
   providers: [
     {
-      provide: USER_REPOSITORY,
+      provide: IDENTITY_REPOSITORY,
       useFactory: (managerResolver: TypeOrmManagerResolver) => {
-        return new PostgresqlUserRepository(managerResolver)
-      },
-      inject: [TYPEORM_MANAGER_RESOLVER],
-    },
-    {
-      provide: USER_PROFILE_REPOSITORY,
-      useFactory: (managerResolver: TypeOrmManagerResolver) => {
-        return new PostgreSqlProfileRepository(managerResolver)
+        return new PostgreSqlIdentityRepository(managerResolver)
       },
       inject: [TYPEORM_MANAGER_RESOLVER],
     },
@@ -290,7 +270,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
     {
       provide: LOGIN_USER,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         credentialRepository: UserCredentialRepositoryInterface,
         sessionRepository: UserSessionRepositoryInterface,
         domainEventRepository: DomainEventRepositoryInterface,
@@ -303,7 +283,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         authDomainEventFactory: AuthDomainEventFactory,
       ) =>
         new LoginUser(
-          userRepository,
+          identityRepository,
           credentialRepository,
           sessionRepository,
           domainEventRepository,
@@ -316,7 +296,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
           authDomainEventFactory,
         ),
       inject: [
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         USER_CREDENTIAL_REPOSITORY,
         USER_SESSION_REPOSITORY,
         DOMAIN_EVENT_REPOSITORY,
@@ -332,7 +312,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
     {
       provide: REFRESH_SESSION,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         sessionRepository: UserSessionRepositoryInterface,
         hasherService: HasherServiceInterface,
         generateTokensService: GenerateTokensApplicationService,
@@ -342,7 +322,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         loggerFactory: LoggerFactoryInterface,
       ) => {
         return new RefreshSession(
-          userRepository,
+          identityRepository,
           sessionRepository,
           hasherService,
           generateTokensService,
@@ -353,7 +333,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         )
       },
       inject: [
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         USER_SESSION_REPOSITORY,
         HASHER_SERVICE,
         GENERATE_TOKENS_SERVICE,
@@ -367,7 +347,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       provide: GENERATE_VERIFICATION_TOKEN,
       useFactory: (
         verificationTokenRepository: VerificationTokenRepositoryInterface,
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         domainEventRepository: DomainEventRepositoryInterface,
         emailSenderService: EmailSenderServiceInterface,
         unitOfWork: UnitOfWork,
@@ -381,7 +361,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       ) => {
         return new GenerateVerificationToken(
           verificationTokenRepository,
-          userRepository,
+          identityRepository,
           domainEventRepository,
           emailSenderService,
           unitOfWork,
@@ -396,7 +376,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       },
       inject: [
         VERIFICATION_TOKEN_REPOSITORY,
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         DOMAIN_EVENT_REPOSITORY,
         EMAIL_SENDER_SERVICE,
         UNIT_OF_WORK,
@@ -427,11 +407,10 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       inject: [VERIFICATION_TOKEN_REPOSITORY, VERIFY_TOKEN_DOMAIN_SERVICE, CLOCK_SERVICE, LOGGER_FACTORY],
     },
     {
-      provide: CREATE_USER,
+      provide: REGISTER_IDENTITY,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         credentialRepository: UserCredentialRepositoryInterface,
-        profileRepository: ProfileRepositoryInterface,
         verificationTokenRepository: VerificationTokenRepositoryInterface,
         domainEventRepository: DomainEventRepositoryInterface,
         verifyTokenService: VerifyTokenService,
@@ -442,24 +421,22 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         idGeneratorService: IdGeneratorServiceInterface,
         authDomainEventFactory: AuthDomainEventFactory,
       ) =>
-        new CreateUser(
-          userRepository,
+        new RegisterIdentity(
+          identityRepository,
           credentialRepository,
-          profileRepository,
           verificationTokenRepository,
           domainEventRepository,
           verifyTokenService,
           hasherService,
           clockService,
           unitOfWork,
-          loggerFactory.createLogger(CreateUser.name),
+          loggerFactory.createLogger(RegisterIdentity.name),
           idGeneratorService,
           authDomainEventFactory,
         ),
       inject: [
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         USER_CREDENTIAL_REPOSITORY,
-        USER_PROFILE_REPOSITORY,
         VERIFICATION_TOKEN_REPOSITORY,
         DOMAIN_EVENT_REPOSITORY,
         VERIFY_TOKEN_DOMAIN_SERVICE,
@@ -474,7 +451,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
     {
       provide: RESET_USER_PASSWORD,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         credentialRepository: UserCredentialRepositoryInterface,
         sessionRepository: UserSessionRepositoryInterface,
         verificationTokenRepository: VerificationTokenRepositoryInterface,
@@ -487,7 +464,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         authDomainEventFactory: AuthDomainEventFactory,
       ) =>
         new ResetUserPassword(
-          userRepository,
+          identityRepository,
           credentialRepository,
           sessionRepository,
           verificationTokenRepository,
@@ -500,7 +477,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
           authDomainEventFactory,
         ),
       inject: [
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         USER_CREDENTIAL_REPOSITORY,
         USER_SESSION_REPOSITORY,
         VERIFICATION_TOKEN_REPOSITORY,
@@ -516,20 +493,26 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
     {
       provide: LOGOUT_USER,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         sessionRepository: UserSessionRepositoryInterface,
         clockService: ClockServiceInterface,
         unitOfWork: UnitOfWork,
         loggerFactory: LoggerFactoryInterface,
       ) => {
-        return new LogoutUser(userRepository, sessionRepository, clockService, unitOfWork, loggerFactory.createLogger(LogoutUser.name))
+        return new LogoutUser(
+          identityRepository,
+          sessionRepository,
+          clockService,
+          unitOfWork,
+          loggerFactory.createLogger(LogoutUser.name),
+        )
       },
-      inject: [USER_REPOSITORY, USER_SESSION_REPOSITORY, CLOCK_SERVICE, UNIT_OF_WORK, LOGGER_FACTORY],
+      inject: [IDENTITY_REPOSITORY, USER_SESSION_REPOSITORY, CLOCK_SERVICE, UNIT_OF_WORK, LOGGER_FACTORY],
     },
     {
       provide: CLOSE_USER_SESSION,
       useFactory: (
-        userRepository: UserRepositoryInterface,
+        identityRepository: IdentityRepositoryInterface,
         sessionRepository: UserSessionRepositoryInterface,
         domainEventRepository: DomainEventRepositoryInterface,
         clockService: ClockServiceInterface,
@@ -538,7 +521,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         authDomainEventFactory: AuthDomainEventFactory,
       ) => {
         return new CloseUserSession(
-          userRepository,
+          identityRepository,
           sessionRepository,
           domainEventRepository,
           clockService,
@@ -548,7 +531,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         )
       },
       inject: [
-        USER_REPOSITORY,
+        IDENTITY_REPOSITORY,
         USER_SESSION_REPOSITORY,
         DOMAIN_EVENT_REPOSITORY,
         CLOCK_SERVICE,
@@ -566,12 +549,11 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
     },
   ],
   exports: [
-    USER_REPOSITORY,
     LOGIN_USER,
     REFRESH_SESSION,
     GENERATE_VERIFICATION_TOKEN,
     VALIDATE_VERIFICATION_TOKEN,
-    CREATE_USER,
+    REGISTER_IDENTITY,
     RESET_USER_PASSWORD,
     LOGOUT_USER,
     GET_USER_SECURITY_DETAILS_QUERY_HANDLER,

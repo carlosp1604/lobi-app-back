@@ -1,8 +1,8 @@
 import 'reflect-metadata'
 import { DataSource, EntityManager } from 'typeorm'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import { makeRawUserCredential } from '~/src/test/modules/Auth/Infrastructure/UserCredentialRawTestMaker'
-import { UserEntity } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityEntity } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 import { UserCredentialEntity } from '~/src/modules/Auth/Infrastructure/Entities/user-credential.entity'
 import { TypeOrmUnitOfWork } from '~/src/modules/Shared/Infrastructure/TypeOrmUnitOfWork'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
@@ -17,11 +17,11 @@ describe('TypeOrmUnitOfWork', () => {
     uow = new TypeOrmUnitOfWork(dataSource)
 
     await dataSource.query('DELETE FROM user_credentials')
-    await dataSource.query('DELETE FROM users')
+    await dataSource.query('DELETE FROM identities')
   })
 
   const findUser = async () => {
-    const foundUser = await dataSource.getRepository(UserEntity).findOneBy({
+    const foundUser = await dataSource.getRepository(IdentityEntity).findOneBy({
       id: userId.value,
     })
 
@@ -29,15 +29,15 @@ describe('TypeOrmUnitOfWork', () => {
   }
 
   const findCredential = async () => {
-    const foundUserCredential = await dataSource.getRepository(UserEntity).findOneBy({
-      id: userId.value,
+    const foundUserCredential = await dataSource.getRepository(UserCredentialEntity).findOneBy({
+      user_id: userId.value,
     })
 
     return foundUserCredential !== null
   }
 
   const userId = IdentifierMother.valid()
-  const rawUser = makeRawUser({
+  const rawUser = makeRawIdentity({
     id: userId.value,
   })
 
@@ -54,7 +54,7 @@ describe('TypeOrmUnitOfWork', () => {
 
     await expect(
       uow.runInTransaction(async (ctx: TxContext) => {
-        const userRepository = ((ctx as any).manager as EntityManager).getRepository(UserEntity)
+        const userRepository = ((ctx as any).manager as EntityManager).getRepository(IdentityEntity)
         const userCredentialRepository = ((ctx as any).manager as EntityManager).getRepository(UserCredentialEntity)
 
         await userRepository.save(rawUser)
@@ -79,7 +79,7 @@ describe('TypeOrmUnitOfWork', () => {
 
     await expect(
       uow.runInTransaction(async (ctx: TxContext) => {
-        const userRepository = ((ctx as any).manager as EntityManager).getRepository(UserEntity)
+        const userRepository = ((ctx as any).manager as EntityManager).getRepository(IdentityEntity)
 
         await userRepository.save(rawUser)
         throw new Error('Something went wrong')

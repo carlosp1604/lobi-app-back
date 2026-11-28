@@ -1,21 +1,21 @@
 import { LogoutUser } from '~/src/modules/Auth/Application/LogoutUser/LogoutUser'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import { QueryRunner } from 'typeorm'
 import { mock, mockReset } from 'jest-mock-extended'
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { TypeOrmUnitOfWork } from '~/src/modules/Shared/Infrastructure/TypeOrmUnitOfWork'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
-import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 import { LogoutUserApplicationError } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationError'
 import { PostgreSqlUserSessionRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserSessionRepository'
 import { LogoutUserApplicationRequestDto } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationRequestDto'
 import { UserSessionRawWithRelationships } from '~/src/modules/Auth/Infrastructure/Entities/user-session.entity'
 import { LoggerServiceMock } from '~/src/test/utils/LoggerServiceMock'
 import { makeRawSession } from '~/src/test/modules/Auth/Infrastructure/UserSessionRawTestMaker'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
 import { ClockServiceMock } from '~/src/test/utils/ClockServiceMock'
 import { UserSessionDomainException } from '~/src/modules/Auth/Domain/UserSessionDomainException'
 
@@ -28,10 +28,10 @@ describe('LogoutUser', () => {
   const sessionId1 = IdentifierMother.valid()
   const sessionId2 = IdentifierMother.valid()
 
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
   let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
-  let existingRawUser: UserRawModelWithRelations
+  let existingRawUser: IdentityRawModel
   let activeRawSession: UserSessionRawWithRelationships
   let secondaryRawSession: UserSessionRawWithRelationships
 
@@ -50,10 +50,10 @@ describe('LogoutUser', () => {
     mockReset(mockedResolver)
     mockedResolver.resolve.mockReturnValue(runner.manager)
 
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
     userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
-    existingRawUser = makeRawUser({
+    existingRawUser = makeRawIdentity({
       id: userId.value,
     })
 
@@ -81,7 +81,7 @@ describe('LogoutUser', () => {
 
   const buildUseCase = () => {
     return new LogoutUser(
-      new PostgresqlUserRepository(mockedResolver),
+      new PostgreSqlIdentityRepository(mockedResolver),
       new PostgreSqlUserSessionRepository(mockedResolver),
       new ClockServiceMock(now),
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -156,7 +156,7 @@ describe('LogoutUser', () => {
 
     it('should return error when session does not belong to user', async () => {
       const anotherUserId = IdentifierMother.valid()
-      const anotherUser = makeRawUser({ id: anotherUserId.value })
+      const anotherUser = makeRawIdentity({ id: anotherUserId.value })
 
       const hijackedSession = makeRawSession({
         ...activeRawSession,

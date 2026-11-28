@@ -5,12 +5,12 @@ import { TypeOrmTxContext } from '~/src/modules/Shared/Infrastructure/TypeOrmUni
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { QueryRunner } from 'typeorm'
 import { withTransaction } from '~/src/test/utils/withTransaction'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import { makeRawUserCredential } from '~/src/test/modules/Auth/Infrastructure/UserCredentialRawTestMaker'
 import { PasswordHashMother } from '~/src/test/mothers/PasswordHashMother'
 import { UserCredential } from '~/src/modules/Auth/Domain/UserCredential'
 import { UserCredentialDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserCredentialDatabaseHelper'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { PasswordHash } from '~/src/modules/Auth/Domain/ValueObject/PasswordHash'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { Identifier } from '~/src/modules/Shared/Domain/ValueObject/Identifier'
@@ -19,7 +19,7 @@ describe('PostgreSqlUserCredentialRepository', () => {
   const now = new Date('2025-09-26T14:11:25Z')
 
   let runner: QueryRunner
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
   let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
 
   withTransaction((queryRunner) => {
@@ -27,7 +27,7 @@ describe('PostgreSqlUserCredentialRepository', () => {
   })
 
   beforeEach(() => {
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
     userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(runner.manager)
   })
 
@@ -36,7 +36,7 @@ describe('PostgreSqlUserCredentialRepository', () => {
     const userEmail = EmailAddressMother.valid()
 
     beforeEach(async () => {
-      const rawUser = makeRawUser({ id: userId.value, email: userEmail.value })
+      const rawUser = makeRawIdentity({ id: userId.value, email: userEmail.value })
       await userDatabaseHelper.save(rawUser)
     })
 
@@ -107,7 +107,7 @@ describe('PostgreSqlUserCredentialRepository', () => {
     }
 
     beforeEach(async () => {
-      const rawUser = makeRawUser({
+      const rawUser = makeRawIdentity({
         id: userId.value,
         email: userEmail.value,
       })
@@ -179,7 +179,7 @@ describe('PostgreSqlUserCredentialRepository', () => {
     const passwordHash = PasswordHashMother.valid()
 
     beforeEach(async () => {
-      const rawUser = makeRawUser({
+      const rawUser = makeRawIdentity({
         id: userId.value,
         email: userEmail.value,
         created_at: now,

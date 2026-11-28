@@ -1,5 +1,5 @@
 import { EntitySchema } from 'typeorm'
-import { UserRawModel } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 
 export interface DeviceInfoRawPayload {
   raw: string
@@ -22,7 +22,7 @@ export interface UserSessionRawModel {
   updated_at: Date
 }
 
-export type UserSessionRawWithRelationships = UserSessionRawModel & Partial<{ user: Promise<UserRawModel> }>
+export type UserSessionRawWithRelationships = UserSessionRawModel & Partial<{ identity: Promise<IdentityRawModel> }>
 
 export const UserSessionEntity = new EntitySchema<UserSessionRawWithRelationships>({
   name: 'UserSessionEntity',
@@ -80,9 +80,9 @@ export const UserSessionEntity = new EntitySchema<UserSessionRawWithRelationship
     },
   },
   relations: {
-    user: {
+    identity: {
       type: 'many-to-one',
-      target: 'UserEntity',
+      target: 'IdentityEntity',
       joinColumn: {
         name: 'user_id',
         referencedColumnName: 'id',

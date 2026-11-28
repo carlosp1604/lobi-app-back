@@ -1,4 +1,4 @@
-import { MigrationInterface, QueryRunner, Table } from 'typeorm'
+import { MigrationInterface, QueryRunner, Table, TableUnique } from 'typeorm'
 
 export class CreateUsersTable1757947731179 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -16,28 +16,15 @@ export class CreateUsersTable1757947731179 implements MigrationInterface {
             isGenerated: false,
           },
           {
-            name: 'email',
-            type: 'citext',
-            isNullable: false,
-            isUnique: true,
-          },
-          {
             name: 'username',
             type: 'varchar',
             length: '64',
             isNullable: false,
-            isUnique: true,
           },
           {
             name: 'name',
             type: 'varchar',
             length: '255',
-            isNullable: false,
-          },
-          {
-            name: 'status',
-            type: 'varchar',
-            length: '32',
             isNullable: false,
           },
           {
@@ -50,11 +37,6 @@ export class CreateUsersTable1757947731179 implements MigrationInterface {
             name: 'user_upload_id',
             type: 'uuid',
             isNullable: true,
-          },
-          {
-            name: 'email_verified_at',
-            type: 'timestamptz',
-            isNullable: false,
           },
           {
             name: 'created_at',
@@ -74,6 +56,8 @@ export class CreateUsersTable1757947731179 implements MigrationInterface {
             isNullable: true,
           },
         ],
+        // Named so a duplicated username can be told apart from other unique violations (ask forgiveness, not permission)
+        uniques: [new TableUnique({ name: 'unique_users_username', columnNames: ['username'] })],
       }),
       true,
     )

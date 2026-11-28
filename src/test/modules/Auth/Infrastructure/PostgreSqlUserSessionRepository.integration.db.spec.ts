@@ -2,8 +2,8 @@ import { QueryRunner } from 'typeorm'
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
 import { mock, mockReset } from 'jest-mock-extended'
-import { UserEntity, UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { IdentityEntity, IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
@@ -15,7 +15,7 @@ import { UserSession } from '~/src/modules/Auth/Domain/UserSession'
 import { makeRawSession } from '~/src/test/modules/Auth/Infrastructure/UserSessionRawTestMaker'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 
 describe('PostgreSqlUserSessionRepository', () => {
   const now = new Date('2025-10-20T10:40:00Z')
@@ -28,7 +28,7 @@ describe('PostgreSqlUserSessionRepository', () => {
   const deviceInfo = DeviceInfoMother.valid()
 
   let baseRawUserSession: UserSessionRawWithRelationships
-  let rawUser: UserRawModelWithRelations
+  let rawUser: IdentityRawModel
   let userSessionTestBuilder: UserSessionTestBuilder
 
   beforeEach(() => {
@@ -45,7 +45,7 @@ describe('PostgreSqlUserSessionRepository', () => {
       ip_hash: null,
     })
 
-    rawUser = makeRawUser({
+    rawUser = makeRawIdentity({
       id: userId.value,
       email: userEmail.value,
     })
@@ -94,7 +94,7 @@ describe('PostgreSqlUserSessionRepository', () => {
     let context: TypeOrmTxContext
     let repository: PostgreSqlUserSessionRepository
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
     const mockedResolver = mock<TypeOrmManagerResolver>()
@@ -135,7 +135,7 @@ describe('PostgreSqlUserSessionRepository', () => {
     beforeEach(async () => {
       mockReset(mockedResolver)
 
-      userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
       mockedResolver.resolve.mockReturnValueOnce(runner.manager)
@@ -163,8 +163,8 @@ describe('PostgreSqlUserSessionRepository', () => {
 
     it('should not return active sessions for a different user', async () => {
       const anotherUserId = IdentifierMother.valid()
-      const otherUserRaw = makeRawUser({ id: anotherUserId.value })
-      await runner.manager.getRepository(UserEntity).save(otherUserRaw)
+      const otherUserRaw = makeRawIdentity({ id: anotherUserId.value })
+      await runner.manager.getRepository(IdentityEntity).save(otherUserRaw)
 
       const anotherUserActiveSession = makeRawSession({
         user_id: anotherUserId.value,
@@ -196,7 +196,7 @@ describe('PostgreSqlUserSessionRepository', () => {
     let context: TypeOrmTxContext
     let repository: PostgreSqlUserSessionRepository
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
     const mockedResolver = mock<TypeOrmManagerResolver>()
@@ -210,7 +210,7 @@ describe('PostgreSqlUserSessionRepository', () => {
 
       mockedResolver.resolve.mockReturnValueOnce(runner.manager)
 
-      userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
       await userDatabaseHelper.save(rawUser)
@@ -324,7 +324,7 @@ describe('PostgreSqlUserSessionRepository', () => {
     let context: TypeOrmTxContext
     let repository: PostgreSqlUserSessionRepository
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
     const mockedResolver = mock<TypeOrmManagerResolver>()
@@ -339,7 +339,7 @@ describe('PostgreSqlUserSessionRepository', () => {
       mockedResolver.resolve.mockReturnValueOnce(runner.manager)
 
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
-      userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
 
       await userDatabaseHelper.save(rawUser)
 
@@ -368,7 +368,7 @@ describe('PostgreSqlUserSessionRepository', () => {
     let context: TypeOrmTxContext
     let repository: PostgreSqlUserSessionRepository
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
     const mockedResolver = mock<TypeOrmManagerResolver>()
@@ -383,7 +383,7 @@ describe('PostgreSqlUserSessionRepository', () => {
       mockedResolver.resolve.mockReturnValueOnce(runner.manager)
 
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
-      userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
 
       await userDatabaseHelper.save(rawUser)
 

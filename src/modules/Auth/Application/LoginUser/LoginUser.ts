@@ -1,4 +1,4 @@
-import { User } from '~/src/modules/User/Domain/User'
+import { Identity } from '~/src/modules/Auth/Domain/Identity'
 import { UserCredential } from '~/src/modules/Auth/Domain/UserCredential'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { LoginUserApplicationRequestDto } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationRequestDto'
@@ -8,7 +8,7 @@ import { LoginUserApplicationError } from '~/src/modules/Auth/Application/LoginU
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { GenerateTokensApplicationService } from '~/src/modules/Auth/Application/TokenGenerator/GenerateTokensApplicationService'
@@ -19,11 +19,10 @@ import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddre
 import { UserPassword } from '~/src/modules/Auth/Domain/ValueObject/UserPassword'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
-import { UserApplicationDtoTranslator } from '~/src/modules/Auth/Application/Translator/UserApplicationDtoTranslator'
 
 export class LoginUser {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly credentialRepository: UserCredentialRepositoryInterface,
     private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly domainEventRepository: DomainEventRepositoryInterface,
@@ -117,7 +116,6 @@ export class LoginUser {
         sessionId: session.id.value,
         accessTokenExpiresAt,
         refreshTokenExpiresAt,
-        userData: UserApplicationDtoTranslator.fromDomain(user),
       })
     })
   }
@@ -142,8 +140,8 @@ export class LoginUser {
     return success(passwordResult.value)
   }
 
-  private async getAndValidateUser(userEmail: EmailAddress, context: TxContext): Promise<Result<User, LoginUserApplicationError>> {
-    const user = await this.userRepository.findByEmailWithLock(userEmail.value, context)
+  private async getAndValidateUser(userEmail: EmailAddress, context: TxContext): Promise<Result<Identity, LoginUserApplicationError>> {
+    const user = await this.identityRepository.findByEmailWithLock(userEmail.value, context)
 
     if (!user) {
       this.loggerService.warn('Login rejected', {
@@ -166,7 +164,7 @@ export class LoginUser {
     return success(user)
   }
 
-  private async getUserCredential(user: User, context: TxContext): Promise<Result<UserCredential, LoginUserApplicationError>> {
+  private async getUserCredential(user: Identity, context: TxContext): Promise<Result<UserCredential, LoginUserApplicationError>> {
     const userCredential = await this.credentialRepository.findByUserId(user.id.value, context)
 
     if (!userCredential) {

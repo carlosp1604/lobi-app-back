@@ -25,11 +25,11 @@ import { DomainEventAggregateType } from '~/src/modules/Shared/Domain/ValueObjec
 import { DomainEventRawModel } from '~/src/modules/Shared/Infrastructure/Entities/domain-event.entity'
 import { makeRawDomainEvent } from '~/src/test/modules/Shared/Infrastructure/DomainEventRawTestMaker'
 import { DomainEventName } from '~/src/modules/Shared/Domain/ValueObject/DomainEventName'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
-import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { GenerateVerificationTokenApplicationError } from '~/src/modules/Auth/Application/GenerateVerificationToken/GenerateVerificationTokenApplicationError'
 import { EmailSenderServiceInterface } from '~/src/modules/Shared/Domain/EmailSenderServiceInterface'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
@@ -62,7 +62,7 @@ describe('GenerateVerificationToken', () => {
 
   let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
   let domainEventDatabaseHelper: DomainEventDatabaseHelper
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
 
   let request: GenerateVerificationTokenApplicationRequestDto
   let currentVerificationToken: VerificationTokenRawModel
@@ -87,7 +87,7 @@ describe('GenerateVerificationToken', () => {
 
     verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(runner.manager)
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
 
     request = {
       email: email.value,
@@ -128,7 +128,7 @@ describe('GenerateVerificationToken', () => {
   const buildUseCase = () => {
     return new GenerateVerificationToken(
       new PostgreSqlVerificationTokenRepository(mockedResolver),
-      new PostgresqlUserRepository(mockedResolver),
+      new PostgreSqlIdentityRepository(mockedResolver),
       new PostgreSqlDomainEventRepository(mockedResolver),
       mockedEmailSenderService,
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -274,10 +274,10 @@ describe('GenerateVerificationToken', () => {
   })
 
   describe('when there are errors', () => {
-    let rawUser: UserRawModelWithRelations
+    let rawUser: IdentityRawModel
 
     beforeEach(() => {
-      rawUser = makeRawUser({ email: email.value, deleted_at: null, status: UserStatus.active().value })
+      rawUser = makeRawIdentity({ email: email.value, status: IdentityStatus.active().value })
     })
 
     it('should return error when purpose is createAccount and email is already taken', async () => {
@@ -307,7 +307,7 @@ describe('GenerateVerificationToken', () => {
       })
 
       it('should return error when user is not active', async () => {
-        await userDatabaseHelper.save({ ...rawUser, status: UserStatus.deactivated().value })
+        await userDatabaseHelper.save({ ...rawUser, status: IdentityStatus.deactivated().value })
 
         const result = await runTestWithCount(
           { ...request, purpose: purposeResetPassword.value },

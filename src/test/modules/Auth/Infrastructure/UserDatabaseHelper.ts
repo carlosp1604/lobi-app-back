@@ -14,12 +14,6 @@ export class UserDatabaseHelper {
     }
   }
 
-  public async findByEmail(email: string): Promise<UserRawModelWithRelations | null> {
-    const userRepository = this.entityManager.getRepository(UserEntity)
-
-    return userRepository.findOneBy({ email })
-  }
-
   public async update(id: string, dataToUpdate: Partial<UserRawModel>) {
     const userRepository = this.entityManager.getRepository(UserEntity)
 

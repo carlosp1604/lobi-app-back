@@ -2,7 +2,7 @@
 import { RefreshSession } from '~/src/modules/Auth/Application/RefreshSession/RefreshSession'
 import { mock, mockReset } from 'jest-mock-extended'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { GenerateTokensApplicationService } from '~/src/modules/Auth/Application/TokenGenerator/GenerateTokensApplicationService'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
@@ -10,8 +10,8 @@ import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceI
 import { UserSession } from '~/src/modules/Auth/Domain/UserSession'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { DeviceLocationMother } from '~/src/test/mothers/DeviceLocationMother'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
 import { UserIpHashMother } from '~/src/test/mothers/Domain/Shared/UserIpHashMother'
@@ -26,7 +26,7 @@ import { RefreshTokenMother } from '~/src/test/mothers/Application/RefreshTokenM
 
 describe('RefreshToken', () => {
   const mockedUnitOfWork = mock<UnitOfWork>()
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedGenerateTokensService = mock<GenerateTokensApplicationService>()
   const mockedUserSessionPolicyManagerService = mock<UserSessionPolicyManagerApplicationService>()
@@ -65,7 +65,7 @@ describe('RefreshToken', () => {
 
   const newSession = mock<UserSession>({ id: newUserSessionId, userId })
 
-  let userTestBuilder: UserTestBuilder
+  let userTestBuilder: IdentityTestBuilder
 
   const buildUseCase = () => {
     return new RefreshSession(
@@ -91,7 +91,7 @@ describe('RefreshToken', () => {
     mockReset(mockedUserSessionPolicyManagerService)
     mockReset(mockedLoggerService)
 
-    userTestBuilder = new UserTestBuilder().withId(userId).withStatus(UserStatus.active()).withDeletedAt(null)
+    userTestBuilder = new IdentityTestBuilder().withId(userId).withStatus(IdentityStatus.active())
     const user = userTestBuilder.build()
 
     mockedClockService.now.mockReturnValue(now)
@@ -139,7 +139,7 @@ describe('RefreshToken', () => {
 
     expect(mockedHasherService.hash).toHaveBeenCalledWith(baseRequest.token)
     expect(mockedSessionRepository.findByHash).toHaveBeenCalledWith(hashedToken, fakeContext)
-    expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(currentSession.userId.value, fakeContext)
+    expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(currentSession.userId, fakeContext)
     expect(mockedGenerateTokensService.generate).toHaveBeenCalledWith(userId, now, validDeviceInfo, validIpHash, validDeviceLocation)
     expect(mockedSessionRepository.findUserActiveSessions).toHaveBeenCalledWith(userId, now, fakeContext)
     expect(mockedUserSessionPolicyManagerService.applyPolicyAndRevokeForRefresh).toHaveBeenCalledWith(
@@ -167,10 +167,6 @@ describe('RefreshToken', () => {
           accessToken: 'access-jwt-token',
           accessTokenExpiresAt: expectedAccessExpiresAt,
           refreshTokenExpiresAt: expectedRefreshExpiresAt,
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          userData: expect.objectContaining({
-            id: userId.value,
-          }),
         },
       })
     })
@@ -198,10 +194,6 @@ describe('RefreshToken', () => {
           accessToken: 'access-jwt-token',
           accessTokenExpiresAt: expectedAccessExpiresAt,
           refreshTokenExpiresAt: expectedRefreshExpiresAt,
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          userData: expect.objectContaining({
-            id: userId.value,
-          }),
         },
       })
     })
@@ -314,7 +306,7 @@ describe('RefreshToken', () => {
       })
 
       it('should return error when user is not active', async () => {
-        const inactiveUser = new UserTestBuilder().withId(userId).withStatus(UserStatus.deactivated()).withDeletedAt(null).build()
+        const inactiveUser = new IdentityTestBuilder().withId(userId).withStatus(IdentityStatus.deactivated()).build()
         mockedUserRepository.findByIdWithLock.mockResolvedValue(inactiveUser)
 
         const useCase = buildUseCase()

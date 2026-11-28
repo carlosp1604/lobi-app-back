@@ -2,11 +2,11 @@ import { DataSource } from 'typeorm'
 import { Test, TestingModule } from '@nestjs/testing'
 import { AuthModule } from '~/src/modules/Auth/Infrastructure/auth.module'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
-import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 import { UserCredentialRawWitRelationships } from '~/src/modules/Auth/Infrastructure/Entities/user-credential.entity'
 import { makeRawUserCredential } from '~/src/test/modules/Auth/Infrastructure/UserCredentialRawTestMaker'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import request from 'supertest'
 import { DatabaseModule } from '~/src/db/database.module'
 import { LoggerModule } from '~/src/modules/Shared/Infrastructure/logger.module'
@@ -32,7 +32,7 @@ import {
 import { TokenGeneratorApplicationServiceInterface } from '~/src/modules/Auth/Application/TokenGenerator/TokenGeneratorApplicationServiceInterface'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
 import { Env } from '~/src/modules/Shared/Infrastructure/env.schema'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { UserCredentialDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserCredentialDatabaseHelper'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
 import { VerificationTokenDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/VerificationTokenDatabaseHelper'
@@ -64,13 +64,10 @@ import { LoginUserApplicationError } from '~/src/modules/Auth/Application/LoginU
 import { RefreshSessionApplicationError } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationError'
 import { DeviceLocationMother } from '~/src/test/mothers/DeviceLocationMother'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
-import { expectIsoDate, expectStringOrNull } from '~/src/test/utils/matchers'
+import { expectIsoDate } from '~/src/test/utils/matchers'
 import { VerificationTokenValueMother } from '~/src/test/mothers/VerificationTokenValueMother'
 import { ValidateVerificationTokenError } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationTokenApplicationError'
-import { UserUsernameMother } from '~/src/test/mothers/UserUsernameMother'
-import { UserNameMother } from '~/src/test/mothers/UserNameMother'
-import { UserRoleMother } from '~/src/test/mothers/UserRoleMother'
-import { CreateUserApplicationError } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationError'
+import { RegisterIdentityApplicationError } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationError'
 import { ContextModule } from '~/src/modules/Shared/Infrastructure/context.module'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCredentialDomainException'
@@ -205,14 +202,14 @@ describe('AuthController', () => {
     const userEmail = EmailAddressMother.random().value
     const userPassword = UserPasswordMother.valid().value
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
-    let rawUser: UserRawModelWithRelations
+    let rawUser: IdentityRawModel
     let rawCredential: UserCredentialRawWitRelationships
 
     beforeEach(async () => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(dataSource.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(dataSource.manager)
 
@@ -227,10 +224,10 @@ describe('AuthController', () => {
         password_hash: passwordHash,
       })
 
-      rawUser = makeRawUser({
+      rawUser = makeRawIdentity({
         id: userId,
         email: userEmail,
-        status: UserStatus.active().value,
+        status: IdentityStatus.active().value,
       })
     })
 
@@ -249,12 +246,6 @@ describe('AuthController', () => {
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,
-          userData: expect.objectContaining<Record<string, unknown>>({
-            id: expect.any(String),
-            name: expect.any(String),
-            username: expect.any(String),
-            imageUrl: expectStringOrNull,
-          }),
         } as Record<string, unknown>)
 
         const cookies = response.headers['set-cookie'] as unknown as Array<string>
@@ -342,14 +333,8 @@ describe('AuthController', () => {
           await testCase(userPassword)
         })
 
-        it('should throw UnauthorizedException when user is deleted', async () => {
-          await userDatabaseHelper.save({ ...rawUser, deleted_at: now })
-
-          await testCase(userPassword)
-        })
-
         it('should throw UnauthorizedException when user is not active', async () => {
-          await userDatabaseHelper.save({ ...rawUser, status: UserStatus.deactivated().value })
+          await userDatabaseHelper.save({ ...rawUser, status: IdentityStatus.deactivated().value })
           await userCredentialDatabaseHelper.save(rawCredential)
 
           await testCase(userPassword)
@@ -390,10 +375,10 @@ describe('AuthController', () => {
     let refreshCookieName: string
 
     const userId = IdentifierMother.valid()
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
-    let rawUser: UserRawModelWithRelations
+    let rawUser: IdentityRawModel
     let rawCurrentSession: UserSessionRawWithRelationships
     let inputToken: string
     let differentInputToken: string
@@ -401,7 +386,7 @@ describe('AuthController', () => {
     beforeEach(async () => {
       refreshCookieName = configService.get<string>('REFRESH_COOKIE_NAME', { infer: true })
 
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(dataSource.manager)
 
       const tokenGeneratorService = await app.resolve<TokenGeneratorApplicationServiceInterface>(TOKEN_GENERATOR)
@@ -411,9 +396,9 @@ describe('AuthController', () => {
 
       const hashedToken = await hasherService.hash(inputToken)
 
-      rawUser = makeRawUser({
+      rawUser = makeRawIdentity({
         id: userId.value,
-        status: UserStatus.active().value,
+        status: IdentityStatus.active().value,
       })
 
       rawCurrentSession = makeRawSession({
@@ -436,12 +421,6 @@ describe('AuthController', () => {
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,
-          userData: expect.objectContaining<Record<string, unknown>>({
-            id: expect.any(String),
-            name: expect.any(String),
-            username: expect.any(String),
-            imageUrl: expectStringOrNull,
-          }),
         })
         checkAuthCookiesWereSet(response.headers['set-cookie'] as unknown as Array<string>)
 
@@ -482,14 +461,7 @@ describe('AuthController', () => {
         })
 
         it('should throw UnauthorizedException when user is not active', async () => {
-          await userDatabaseHelper.save({ ...rawUser, status: UserStatus.deactivated().value })
-          await userSessionDatabaseHelper.save(rawCurrentSession)
-
-          await testCase(`${refreshCookieName}=${inputToken}`)
-        })
-
-        it('should throw UnauthorizedException when user associated is deleted', async () => {
-          await userDatabaseHelper.save({ ...rawUser, deleted_at: now })
+          await userDatabaseHelper.save({ ...rawUser, status: IdentityStatus.deactivated().value })
           await userSessionDatabaseHelper.save(rawCurrentSession)
 
           await testCase(`${refreshCookieName}=${inputToken}`)
@@ -535,22 +507,21 @@ describe('AuthController', () => {
 
   describe('verify email', () => {
     const userEmail = EmailAddressMother.random()
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
 
-    let rawUser: UserRawModelWithRelations
+    let rawUser: IdentityRawModel
     let rawCurrentVerificationToken: VerificationTokenRawModel
 
     const body = { email: userEmail.value, sendNewToken: false }
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(dataSource.manager)
 
-      rawUser = makeRawUser({
+      rawUser = makeRawIdentity({
         email: userEmail.value,
-        status: UserStatus.active().value,
-        deleted_at: null,
+        status: IdentityStatus.active().value,
       })
 
       rawCurrentVerificationToken = makeRawVerificationToken({
@@ -593,7 +564,7 @@ describe('AuthController', () => {
       })
 
       it('should return 204 when user is not active for reset password', async () => {
-        await userDatabaseHelper.save({ ...rawUser, status: UserStatus.deactivated().value })
+        await userDatabaseHelper.save({ ...rawUser, status: IdentityStatus.deactivated().value })
 
         const result = await request(app.getHttpServer()).post('/auth/verify-email/reset').send(body)
 
@@ -925,27 +896,21 @@ describe('AuthController', () => {
 
   describe('signup', () => {
     const userEmail = EmailAddressMother.random()
-    const username = UserUsernameMother.random()
-    const userName = UserNameMother.random()
     const userPassword = UserPasswordMother.valid()
     const tokenValue = VerificationTokenValueMother.valid()
-    const sportsmanRole = UserRoleMother.sportsman()
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(dataSource.manager)
     })
 
     const getValidPayload = () => ({
       email: userEmail.value,
-      username: username.value,
-      name: userName.value,
       password: userPassword.value,
       token: tokenValue.value,
-      requestedRole: sportsmanRole.value,
     })
 
     const saveTokenInDatabase = async (overrides: Partial<VerificationTokenRawModel> = {}) => {
@@ -966,7 +931,7 @@ describe('AuthController', () => {
     }
 
     describe('happy path', () => {
-      it('should return 204 No Content when user is registered correctly', async () => {
+      it('should return 204 No Content when the identity is registered correctly', async () => {
         await saveTokenInDatabase()
 
         const result = await request(app.getHttpServer()).post('/auth/signup').send(getValidPayload())
@@ -974,10 +939,9 @@ describe('AuthController', () => {
         expect(result.status).toBe(204)
         expect(result.body).toEqual({})
 
-        const savedUser = await userDatabaseHelper.findByEmail(userEmail.value)
-        expect(savedUser).not.toBeNull()
-        expect(savedUser!.username).toBe(username.value)
-        expect(savedUser!.name).toBe(userName.value)
+        const savedIdentity = await userDatabaseHelper.findByEmail(userEmail.value)
+        expect(savedIdentity).not.toBeNull()
+        expect(savedIdentity!.status).toBe(IdentityStatus.active().value)
       })
     })
 
@@ -995,9 +959,7 @@ describe('AuthController', () => {
             const errorMessages = Object.keys(response.body.response.errors).join(' ')
             expect(errorMessages).toContain('email')
             expect(errorMessages).toContain('password')
-            expect(errorMessages).toContain('username')
             expect(errorMessages).toContain('token')
-            expect(errorMessages).toContain('requestedRole')
             expect(errorMessages).toContain('page')
             expect(errorMessages).toContain('perPage')
           })
@@ -1032,10 +994,10 @@ describe('AuthController', () => {
           await saveTokenInDatabase()
 
           await userDatabaseHelper.save(
-            makeRawUser({
+            makeRawIdentity({
               id: IdentifierMother.valid().value,
               email: userEmail.value,
-              status: UserStatus.active().value,
+              status: IdentityStatus.active().value,
             }),
           )
 
@@ -1049,35 +1011,6 @@ describe('AuthController', () => {
                 expect.arrayContaining([
                   expect.objectContaining({
                     field: 'email',
-                    type: 'conflict',
-                  }),
-                ]),
-              )
-            })
-        })
-
-        it('should throw ConflictException when username is already taken', async () => {
-          await saveTokenInDatabase()
-
-          await userDatabaseHelper.save(
-            makeRawUser({
-              id: IdentifierMother.valid().value,
-              email: EmailAddressMother.random().value,
-              username: username.value,
-              status: UserStatus.active().value,
-            }),
-          )
-
-          return request(app.getHttpServer())
-            .post('/auth/signup')
-            .send(getValidPayload())
-            .expect(409)
-            .expect((response) => {
-              expect(response.body.response.code).toEqual(AUTH_CREATE_USER_DUPLICATED_DATA)
-              expect(response.body.response.errors).toEqual(
-                expect.arrayContaining([
-                  expect.objectContaining({
-                    field: 'username',
                     type: 'conflict',
                   }),
                 ]),
@@ -1102,7 +1035,7 @@ describe('AuthController', () => {
           await saveTokenInDatabase({ expires_at: pastDate })
 
           const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyExpired().message
-          const expectedApplicationError = CreateUserApplicationError.tokenExpired(expectedDomainErrorMessage)
+          const expectedApplicationError = RegisterIdentityApplicationError.tokenExpired(expectedDomainErrorMessage)
 
           return request(app.getHttpServer())
             .post('/auth/signup')
@@ -1118,7 +1051,7 @@ describe('AuthController', () => {
           await saveTokenInDatabase({ used_at: pastDate })
 
           const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyUsed().message
-          const expectedApplicationError = CreateUserApplicationError.tokenAlreadyUsed(expectedDomainErrorMessage)
+          const expectedApplicationError = RegisterIdentityApplicationError.tokenAlreadyUsed(expectedDomainErrorMessage)
 
           return request(app.getHttpServer())
             .post('/auth/signup')
@@ -1152,12 +1085,12 @@ describe('AuthController', () => {
     const validNewPassword = UserPasswordMother.valid()
     const validOldPassword = UserPasswordMother.random()
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
     let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(dataSource.manager)
       verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(dataSource.manager)
     })
@@ -1176,10 +1109,10 @@ describe('AuthController', () => {
 
       const userId = IdentifierMother.valid().value
 
-      const rawUser = makeRawUser({
+      const rawUser = makeRawIdentity({
         id: userId,
         email: validEmail.value,
-        status: UserStatus.active().value,
+        status: IdentityStatus.active().value,
       })
 
       const rawCredential = makeRawUserCredential({
@@ -1281,7 +1214,7 @@ describe('AuthController', () => {
 
       describe('when token or user is not found', () => {
         it('should throw NotFoundException when token does not exist', async () => {
-          await userDatabaseHelper.save(makeRawUser({ email: validEmail.value }))
+          await userDatabaseHelper.save(makeRawIdentity({ email: validEmail.value }))
 
           return request(app.getHttpServer())
             .post('/auth/reset-password')
@@ -1319,7 +1252,7 @@ describe('AuthController', () => {
   })
 
   describe('logout', () => {
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
     let tokenService: TokenGeneratorApplicationServiceInterface
 
@@ -1327,13 +1260,13 @@ describe('AuthController', () => {
     const sessionId = IdentifierMother.valid()
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(dataSource.manager)
       tokenService = app.get<TokenGeneratorApplicationServiceInterface>(TOKEN_GENERATOR)
     })
 
     const saveSetupInDatabase = async () => {
-      const rawUser = makeRawUser({ id: userId.value })
+      const rawUser = makeRawIdentity({ id: userId.value })
       const rawSession = makeRawSession({
         id: sessionId.value,
         user_id: userId.value,
@@ -1388,7 +1321,7 @@ describe('AuthController', () => {
       it('should return 204 and clear cookies when session does not exist', async () => {
         const accessToken = await tokenService.generateAccessToken(userId.value, sessionId.value, futureDate, now)
 
-        await userDatabaseHelper.save(makeRawUser({ id: userId.value }))
+        await userDatabaseHelper.save(makeRawIdentity({ id: userId.value }))
 
         const accessCookieName = configService.get<string>('ACCESS_COOKIE_NAME', { infer: true })
 
@@ -1406,7 +1339,7 @@ describe('AuthController', () => {
   })
 
   describe('closeSession', () => {
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
     let tokenService: TokenGeneratorApplicationServiceInterface
 
@@ -1414,13 +1347,13 @@ describe('AuthController', () => {
     const sessionId = IdentifierMother.valid()
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(dataSource.manager)
       tokenService = app.get<TokenGeneratorApplicationServiceInterface>(TOKEN_GENERATOR)
     })
 
     const saveSetupInDatabase = async () => {
-      const rawUser = makeRawUser({ id: userId.value })
+      const rawUser = makeRawIdentity({ id: userId.value })
       const rawSession = makeRawSession({
         id: sessionId.value,
         user_id: userId.value,
@@ -1519,7 +1452,7 @@ describe('AuthController', () => {
       it('should return 204 No Content and clear cookies when closing current session but it does not exist', async () => {
         const accessToken = await tokenService.generateAccessToken(userId.value, sessionId.value, futureDate, now)
 
-        await userDatabaseHelper.save(makeRawUser({ id: userId.value }))
+        await userDatabaseHelper.save(makeRawIdentity({ id: userId.value }))
 
         const accessCookieName = configService.get<string>('ACCESS_COOKIE_NAME', { infer: true })
 
@@ -1556,7 +1489,7 @@ describe('AuthController', () => {
 
         const anotherUserId = IdentifierMother.valid()
         const anotherSessionId = IdentifierMother.valid()
-        await userDatabaseHelper.save(makeRawUser({ id: anotherUserId.value }))
+        await userDatabaseHelper.save(makeRawIdentity({ id: anotherUserId.value }))
 
         await userSessionDatabaseHelper.save(
           makeRawSession({
@@ -1589,13 +1522,13 @@ describe('AuthController', () => {
     const currentSessionId = IdentifierMother.valid()
     const otherSessionId = IdentifierMother.valid()
 
-    let userDatabaseHelper: UserDatabaseHelper
+    let userDatabaseHelper: IdentityDatabaseHelper
     let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
     let userSessionDatabaseHelper: UserSessionDatabaseHelper
     let tokenService: TokenGeneratorApplicationServiceInterface
 
     beforeEach(() => {
-      userDatabaseHelper = new UserDatabaseHelper(dataSource.manager)
+      userDatabaseHelper = new IdentityDatabaseHelper(dataSource.manager)
       userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(dataSource.manager)
       userSessionDatabaseHelper = new UserSessionDatabaseHelper(dataSource.manager)
       tokenService = app.get<TokenGeneratorApplicationServiceInterface>(TOKEN_GENERATOR)
@@ -1603,7 +1536,7 @@ describe('AuthController', () => {
 
     describe('happy path', () => {
       it('should return 200 OK and security details', async () => {
-        const rawUser = makeRawUser({ id: userId.value })
+        const rawUser = makeRawIdentity({ id: userId.value })
         const rawCredential = makeRawUserCredential({ user_id: userId.value })
 
         const rawCurrentSession = makeRawSession({
@@ -1644,7 +1577,7 @@ describe('AuthController', () => {
       })
 
       it('should return 200 OK and only the current session when user has no other active sessions', async () => {
-        await userDatabaseHelper.save(makeRawUser({ id: userId.value }))
+        await userDatabaseHelper.save(makeRawIdentity({ id: userId.value }))
         await userCredentialDatabaseHelper.save(makeRawUserCredential({ user_id: userId.value }))
 
         const rawCurrentSession = makeRawSession({
@@ -1688,7 +1621,7 @@ describe('AuthController', () => {
       })
 
       it('should return 401 Unauthorized when the session associated with the token does not exist in the database', async () => {
-        await userDatabaseHelper.save(makeRawUser({ id: userId.value }))
+        await userDatabaseHelper.save(makeRawIdentity({ id: userId.value }))
         await userCredentialDatabaseHelper.save(makeRawUserCredential({ user_id: userId.value }))
 
         const accessToken = await tokenService.generateAccessToken(userId.value, currentSessionId.value, futureDate, now)

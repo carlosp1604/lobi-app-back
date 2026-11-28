@@ -52,12 +52,12 @@ import { ValidateVerificationToken } from '~/src/modules/Auth/Application/Valida
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { VerificationTokenValueMother } from '~/src/test/mothers/VerificationTokenValueMother'
 import { ValidateVerificationTokenError } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationTokenApplicationError'
-import { CreateUser } from '~/src/modules/Auth/Application/CreateUser/CreateUser'
-import { UserRole } from '~/src/modules/User/Domain/ValueObject/UserRole'
-import { UserUsernameMother } from '~/src/test/mothers/UserUsernameMother'
-import { UserNameMother } from '~/src/test/mothers/UserNameMother'
+import { RegisterIdentity } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentity'
 import { UserPasswordMother } from '~/src/test/mothers/UserPasswordMother'
-import { CreateUserApplicationError, CreateUserError } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationError'
+import {
+  RegisterIdentityApplicationError,
+  RegisterIdentityError,
+} from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationError'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
 import {
   ResetUserPasswordApplicationError,
@@ -76,7 +76,6 @@ import { RequestMetadataExtractorInterface } from '~/src/modules/Shared/Infrastr
 import { UserIpMother } from '~/src/test/mothers/Infrastructure/UserIpMother'
 import { ClientMetadataResponseTestBuilder } from '~/src/test/modules/Auth/Application/ClientMetadata/ClientMetadataResponseTestBuilder'
 import { RefreshTokenMother } from '~/src/test/mothers/Application/RefreshTokenMother'
-import { UserApplicationDto } from '~/src/modules/Auth/Application/Dto/UserApplicationDto'
 import { LoggerFactoryInterface } from '~/src/modules/Shared/Domain/LoggerFactoryInterface'
 
 describe('AuthController', () => {
@@ -86,7 +85,7 @@ describe('AuthController', () => {
   const mockedGenerateVerificationTokenUseCase = mock<GenerateVerificationToken>()
   const mockedRefreshSessionUseCase = mock<RefreshSession>()
   const mockedValidateVerificationTokenUseCase = mock<ValidateVerificationToken>()
-  const mockedCreateUserUseCase = mock<CreateUser>()
+  const mockedRegisterIdentityUseCase = mock<RegisterIdentity>()
   const mockedResetUserPasswordUseCase = mock<ResetUserPassword>()
   const mockedLogoutUserUseCase = mock<LogoutUser>()
   const mockedCloseUserSessionUserCase = mock<CloseUserSession>()
@@ -114,14 +113,12 @@ describe('AuthController', () => {
     accessTokenExpiresAt: new Date(baseDate.getTime() + 1000),
     refreshTokenExpiresAt: new Date(baseDate.getTime() + 10000),
     sessionId: 'expected-session-id',
-    userData: { id: 'expected-user-id' } as unknown as UserApplicationDto,
   }
 
   const expectedLoginRefreshResponseBody = {
     sessionId: expectedLoginRefreshResponse.sessionId,
     accessTokenExpiresAt: expectedLoginRefreshResponse.accessTokenExpiresAt,
     refreshTokenExpiresAt: expectedLoginRefreshResponse.refreshTokenExpiresAt,
-    userData: expectedLoginRefreshResponse.userData,
   }
 
   const assertMetadataFlowWasCalled = (request: FastifyRequest) => {
@@ -136,7 +133,7 @@ describe('AuthController', () => {
     mockReset(mockedRefreshSessionUseCase)
     mockReset(mockedGenerateVerificationTokenUseCase)
     mockReset(mockedValidateVerificationTokenUseCase)
-    mockReset(mockedCreateUserUseCase)
+    mockReset(mockedRegisterIdentityUseCase)
     mockReset(mockedResetUserPasswordUseCase)
     mockReset(mockedLogoutUserUseCase)
     mockReset(mockedCloseUserSessionUserCase)
@@ -151,7 +148,7 @@ describe('AuthController', () => {
       mockedRefreshSessionUseCase,
       mockedGenerateVerificationTokenUseCase,
       mockedValidateVerificationTokenUseCase,
-      mockedCreateUserUseCase,
+      mockedRegisterIdentityUseCase,
       mockedResetUserPasswordUseCase,
       mockedLogoutUserUseCase,
       mockedCloseUserSessionUserCase,
@@ -1109,11 +1106,8 @@ describe('AuthController', () => {
 
     const mockBody = {
       email: EmailAddressMother.valid().value,
-      username: UserUsernameMother.valid().value,
-      name: UserNameMother.valid().value,
       password: UserPasswordMother.valid().value,
       token: VerificationTokenValueMother.valid().value,
-      requestedRole: UserRole.sportsman().value,
     }
 
     beforeEach(() => {
@@ -1123,7 +1117,7 @@ describe('AuthController', () => {
 
     describe('happy path', () => {
       beforeEach(() => {
-        mockedCreateUserUseCase.execute.mockResolvedValue({
+        mockedRegisterIdentityUseCase.execute.mockResolvedValue({
           success: true,
           value: undefined,
         })
@@ -1136,8 +1130,8 @@ describe('AuthController', () => {
 
         assertMetadataFlowWasCalled(mockRequest)
 
-        expect(mockedCreateUserUseCase.execute).toHaveBeenCalledTimes(1)
-        expect(mockedCreateUserUseCase.execute).toHaveBeenCalledWith({
+        expect(mockedRegisterIdentityUseCase.execute).toHaveBeenCalledTimes(1)
+        expect(mockedRegisterIdentityUseCase.execute).toHaveBeenCalledWith({
           ...mockBody,
           clientMetadata: mockedClientMetadata,
         })
@@ -1150,13 +1144,13 @@ describe('AuthController', () => {
         const controller = buildController()
 
         const validationErrors = [
-          CreateUserError.validationError('email', 'Invalid email format'),
-          CreateUserError.validationError('password', 'Password too short'),
+          RegisterIdentityError.validationError('email', 'Invalid email format'),
+          RegisterIdentityError.validationError('password', 'Password too short'),
         ]
 
-        const applicationError = CreateUserApplicationError.invalidInput(validationErrors)
+        const applicationError = RegisterIdentityApplicationError.invalidInput(validationErrors)
 
-        mockedCreateUserUseCase.execute.mockResolvedValue({
+        mockedRegisterIdentityUseCase.execute.mockResolvedValue({
           success: false,
           error: applicationError,
         })
@@ -1176,11 +1170,11 @@ describe('AuthController', () => {
         it('should throw ConflictException passing conflict errors array', async () => {
           const controller = buildController()
 
-          const conflictErrors = [CreateUserError.conflictError('email'), CreateUserError.conflictError('username')]
+          const conflictErrors = [RegisterIdentityError.conflictError('email'), RegisterIdentityError.conflictError('username')]
 
-          const applicationError = CreateUserApplicationError.duplicatedData(conflictErrors)
+          const applicationError = RegisterIdentityApplicationError.duplicatedData(conflictErrors)
 
-          mockedCreateUserUseCase.execute.mockResolvedValue({
+          mockedRegisterIdentityUseCase.execute.mockResolvedValue({
             success: false,
             error: applicationError,
           })
@@ -1199,24 +1193,24 @@ describe('AuthController', () => {
 
       describe('when token is invalid (obfuscated errors)', () => {
         const obfuscatedErrorIds = [
-          CreateUserApplicationError.tokenNotFoundId,
-          CreateUserApplicationError.tokenPurposeMismatchId,
-          CreateUserApplicationError.tokenInvalidOwnerId,
-          CreateUserApplicationError.invalidVerificationTokenId,
+          RegisterIdentityApplicationError.tokenNotFoundId,
+          RegisterIdentityApplicationError.tokenPurposeMismatchId,
+          RegisterIdentityApplicationError.tokenInvalidOwnerId,
+          RegisterIdentityApplicationError.invalidVerificationTokenId,
         ]
 
         it.each(obfuscatedErrorIds)('should throw NotFoundException when application error ID is %s', async (errorId) => {
           const controller = buildController()
 
-          const expectedError: CreateUserApplicationError = {
-            __brand: 'CreateUserError',
+          const expectedError: RegisterIdentityApplicationError = {
+            __brand: 'RegisterIdentityError',
             id: errorId,
             message: 'Token token validation failed',
             errors: [],
-            name: CreateUserApplicationError.name,
+            name: RegisterIdentityApplicationError.name,
           }
 
-          mockedCreateUserUseCase.execute.mockResolvedValue({
+          mockedRegisterIdentityUseCase.execute.mockResolvedValue({
             success: false,
             error: expectedError,
           })
@@ -1234,9 +1228,9 @@ describe('AuthController', () => {
       describe('when token is expired or already used', () => {
         it('should throw GoneException when token is expired', async () => {
           const controller = buildController()
-          const applicationError = CreateUserApplicationError.tokenExpired('Token has already expired')
+          const applicationError = RegisterIdentityApplicationError.tokenExpired('Token has already expired')
 
-          mockedCreateUserUseCase.execute.mockResolvedValue({
+          mockedRegisterIdentityUseCase.execute.mockResolvedValue({
             success: false,
             error: applicationError,
           })
@@ -1252,9 +1246,9 @@ describe('AuthController', () => {
 
         it('should throw ConflictException when token was already used', async () => {
           const controller = buildController()
-          const applicationError = CreateUserApplicationError.tokenAlreadyUsed('Token was already used')
+          const applicationError = RegisterIdentityApplicationError.tokenAlreadyUsed('Token was already used')
 
-          mockedCreateUserUseCase.execute.mockResolvedValue({
+          mockedRegisterIdentityUseCase.execute.mockResolvedValue({
             success: false,
             error: applicationError,
           })
@@ -1270,15 +1264,15 @@ describe('AuthController', () => {
       })
 
       describe('when an unexpected or unmapped error happens', () => {
-        it('should throw InternalServerErrorException when an unmapped CreateUserApplicationError occurs', async () => {
+        it('should throw InternalServerErrorException when an unmapped RegisterIdentityApplicationError occurs', async () => {
           const controller = buildController()
 
           const unknownUseCaseError = {
-            id: 'create_user_unknown_error',
+            id: 'register_identity_unknown_error',
             message: 'Unknown error',
-          } as unknown as CreateUserApplicationError
+          } as unknown as RegisterIdentityApplicationError
 
-          mockedCreateUserUseCase.execute.mockResolvedValue({
+          mockedRegisterIdentityUseCase.execute.mockResolvedValue({
             success: false,
             error: unknownUseCaseError,
           })
@@ -1291,7 +1285,7 @@ describe('AuthController', () => {
           const controller = buildController()
           const unexpectedError = new Error('Unexpected error')
 
-          mockedCreateUserUseCase.execute.mockImplementation(() => {
+          mockedRegisterIdentityUseCase.execute.mockImplementation(() => {
             throw unexpectedError
           })
 

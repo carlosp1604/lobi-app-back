@@ -2,33 +2,28 @@
 import { mock, mockReset } from 'jest-mock-extended'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
-import { ProfileRepositoryInterface } from '~/src/modules/User/Domain/Profile/ProfileRepositoryInterface'
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { IdGeneratorServiceInterface } from '~/src/modules/Shared/Domain/IdGeneratorServiceInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { CreateUserApplicationRequestDto } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationRequestDto'
-import { CreateUserApplicationError, CreateUserError } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationError'
+import { RegisterIdentityApplicationRequestDto } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationRequestDto'
+import {
+  RegisterIdentityApplicationError,
+  RegisterIdentityError,
+} from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationError'
 import { VerificationTokenDomainException } from '~/src/modules/Auth/Domain/VerificationTokenDomainException'
 import { VerificationTokenPurpose } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenPurpose'
-import { UserUsernameMother } from '~/src/test/mothers/UserUsernameMother'
-import { UserNameMother } from '~/src/test/mothers/UserNameMother'
 import { UserPasswordMother } from '~/src/test/mothers/UserPasswordMother'
-import { UserRoleMother } from '~/src/test/mothers/UserRoleMother'
 import { VerificationTokenValueMother } from '~/src/test/mothers/VerificationTokenValueMother'
 import { PasswordHashMother } from '~/src/test/mothers/PasswordHashMother'
-import { CreateUser } from '~/src/modules/Auth/Application/CreateUser/CreateUser'
-import { Result } from '~/src/modules/Shared/Domain/Result'
-import { UserRole, ValidUserRoles } from '~/src/modules/User/Domain/ValueObject/UserRole'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { RegisterIdentity } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentity'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { UserCredentialTestBuilder } from '~/src/test/modules/Auth/Domain/UserCredentialTestBuilder'
-import { SportsmanProfileTestBuilder } from '~/src/test/modules/User/Domain/Profile/SportsmanProfileTestBuilder'
-import { OwnerProfileTestBuilder } from '~/src/test/modules/User/Domain/Profile/OwnerProfileTestBuilder'
 import { DomainEventTestBuilder } from '~/src/test/modules/Shared/Domain/DomainEventTestBuilder'
 import { VerificationTokenTestBuilder } from '~/src/test/modules/Auth/Domain/VerificationTokenTestBuilder'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
@@ -39,13 +34,11 @@ import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEven
 import { DomainEvent } from '~/src/modules/Shared/Domain/DomainEvent'
 import { ClientMetadataResponseTestBuilder } from '~/src/test/modules/Auth/Application/ClientMetadata/ClientMetadataResponseTestBuilder'
 import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainException'
-import { UserDomainException } from '~/src/modules/User/Domain/UserDomainException'
 import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCredentialDomainException'
 
-describe('CreateUser', () => {
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+describe('RegisterIdentity', () => {
+  const mockedIdentityRepository = mock<IdentityRepositoryInterface>()
   const mockedCredentialRepository = mock<UserCredentialRepositoryInterface>()
-  const mockedProfileRepository = mock<ProfileRepositoryInterface>()
   const mockedVerificationTokenRepository = mock<VerificationTokenRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
   const mockedHasherService = mock<HasherServiceInterface>()
@@ -62,29 +55,22 @@ describe('CreateUser', () => {
   const fakeContext: TxContext = { __opaque_tx_context: true }
 
   const validEmail = EmailAddressMother.valid()
-  const validUsername = UserUsernameMother.valid()
-  const validName = UserNameMother.valid()
   const validPassword = UserPasswordMother.valid()
   const validTokenValue = VerificationTokenValueMother.valid()
   const validVerificationTokenId = IdentifierMother.valid()
-  const validSportsmanRole = UserRoleMother.sportsman()
-  const validOwnerRole = UserRoleMother.owner()
 
-  const validUserId = IdentifierMother.valid()
-  const validSportsmanProfileId = IdentifierMother.valid()
-  const validOwnerProfileId = IdentifierMother.valid()
+  const validIdentityId = IdentifierMother.valid()
 
   const validPasswordHash = PasswordHashMother.valid()
 
-  let baseRequest: CreateUserApplicationRequestDto
+  let baseRequest: RegisterIdentityApplicationRequestDto
   let verificationTokenBuilder: VerificationTokenTestBuilder
   let successfulSignupEvent: DomainEvent
 
   const buildUseCase = () => {
-    return new CreateUser(
-      mockedUserRepository,
+    return new RegisterIdentity(
+      mockedIdentityRepository,
       mockedCredentialRepository,
-      mockedProfileRepository,
       mockedVerificationTokenRepository,
       mockedDomainEventRepository,
       mockedVerifyTokenService,
@@ -100,9 +86,8 @@ describe('CreateUser', () => {
   beforeEach(() => {
     jest.restoreAllMocks()
 
-    mockReset(mockedUserRepository)
+    mockReset(mockedIdentityRepository)
     mockReset(mockedCredentialRepository)
-    mockReset(mockedProfileRepository)
     mockReset(mockedVerificationTokenRepository)
     mockReset(mockedDomainEventRepository)
     mockReset(mockedVerifyTokenService)
@@ -117,11 +102,8 @@ describe('CreateUser', () => {
 
     baseRequest = {
       email: validEmail.value,
-      username: validUsername.value,
-      name: validName.value,
       password: validPassword.value,
       token: validTokenValue.value,
-      requestedRole: validSportsmanRole.value,
       clientMetadata: new ClientMetadataResponseTestBuilder().build(),
     }
 
@@ -143,33 +125,28 @@ describe('CreateUser', () => {
     mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expectedVerificationToken)
     mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.build())
     mockedVerifyTokenService.verify.mockResolvedValue(true)
-    mockedUserRepository.checkEmailExists.mockResolvedValue(false)
-    mockedUserRepository.checkUsernameExists.mockResolvedValue(false)
+    mockedIdentityRepository.checkEmailExists.mockResolvedValue(false)
     mockedDomainEventFactory.createSuccessfulSignupEvent.mockReturnValue(successfulSignupEvent)
 
-    mockedIdGenerator.generateId.mockReturnValueOnce(validUserId.value).mockReturnValueOnce(validSportsmanProfileId.value)
+    mockedIdGenerator.generateId.mockReturnValueOnce(validIdentityId.value)
   })
 
   describe('happy path', () => {
-    const buildExpectedUser = (expectedRole: UserRole) => {
-      return new UserTestBuilder()
-        .withId(validUserId)
-        .withEmail(validEmail)
-        .withName(validName)
-        .withUsername(validUsername)
-        .withRoleUser(expectedRole)
-        .withUploadId(null)
-        .withCreatedAt(now)
-        .withDeletedAt(null)
-        .withUpdatedAt(now)
-        .withEmailVerifiedAt(now)
-        .withStatus(UserStatus.active())
-        .build()
-    }
+    it('should register an active and verified Identity with its credential and consume the verification token', async () => {
+      const useCase = buildUseCase()
+      const result = await useCase.execute(baseRequest)
 
-    const buildExpectedUserCredential = () => {
-      return new UserCredentialTestBuilder()
-        .withUserId(validUserId)
+      const expectedIdentity = new IdentityTestBuilder()
+        .withId(validIdentityId)
+        .withEmail(validEmail)
+        .withStatus(IdentityStatus.active())
+        .withEmailVerifiedAt(now)
+        .withCreatedAt(now)
+        .withUpdatedAt(now)
+        .build()
+
+      const expectedUserCredential = new UserCredentialTestBuilder()
+        .withUserId(validIdentityId)
         .withPasswordHash(validPasswordHash)
         .withFailedAttempts(0)
         .withLockedUntil(null)
@@ -177,112 +154,34 @@ describe('CreateUser', () => {
         .withCreatedAt(now)
         .withUpdatedAt(now)
         .build()
-    }
 
-    const buildExpectedSportsmanProfile = () => {
-      return new SportsmanProfileTestBuilder()
-        .withId(validSportsmanProfileId)
-        .withUserId(validUserId)
-        .withBio(null)
-        .withBirthDate(null)
-        .withCreatedAt(now)
-        .withUpdatedAt(now)
-        .build()
-    }
-
-    const buildExpectedOwnerProfile = () => {
-      return new OwnerProfileTestBuilder()
-        .withId(validOwnerProfileId)
-        .withUserId(validUserId)
-        .withCompanyName(null)
-        .withContactPhone(null)
-        .withTaxId(null)
-        .withCreatedAt(now)
-        .withUpdatedAt(now)
-        .build()
-    }
-
-    const assertCommonCallsAndResult = (
-      request: CreateUserApplicationRequestDto,
-      result: Result<void, CreateUserApplicationError>,
-      expectedRole: UserRole,
-      idGeneratorExpectedCalls: number,
-    ) => {
-      const expectedUser = buildExpectedUser(expectedRole)
-      const expectedUserCredential = buildExpectedUserCredential()
-      const expectedSportsmanProfile = buildExpectedSportsmanProfile()
-      const expectedInitialVerificationToken = verificationTokenBuilder.build()
       const usedVerificationToken = verificationTokenBuilder.withUsedAt(now).build()
-
-      expect(expectedInitialVerificationToken.usedAt).toBeNull()
-      expect(mockedHasherService.hash).toHaveBeenCalledTimes(1)
-      expect(mockedUnitOfWork.runInTransaction).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.findByEmail).toHaveBeenCalledTimes(1)
-      expect(mockedVerifyTokenService.verify).toHaveBeenCalledTimes(1)
-      expect(mockedUserRepository.checkUsernameExists).toHaveBeenCalledTimes(1)
-      expect(mockedUserRepository.checkEmailExists).toHaveBeenCalledTimes(1)
-      expect(mockedIdGenerator.generateId).toHaveBeenCalledTimes(idGeneratorExpectedCalls)
-      expect(mockedDomainEventFactory.createSuccessfulSignupEvent).toHaveBeenCalledTimes(1)
-      expect(mockedUserRepository.save).toHaveBeenCalledTimes(1)
-      expect(mockedProfileRepository.saveSportsmanProfile).toHaveBeenCalledTimes(1)
-      expect(mockedCredentialRepository.save).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledWith(request.email, fakeContext)
-      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledTimes(1)
-      expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
-      expect(mockedLogger.warn).not.toHaveBeenCalled()
 
       expect(result).toEqual({ success: true, value: undefined })
 
-      expect(mockedHasherService.hash).toHaveBeenCalledWith(request.password)
-      expect(mockedVerificationTokenRepository.findByEmail).toHaveBeenCalledWith(request.email)
+      expect(mockedHasherService.hash).toHaveBeenCalledWith(baseRequest.password)
+      expect(mockedVerificationTokenRepository.findByEmail).toHaveBeenCalledWith(baseRequest.email)
       expect(mockedVerifyTokenService.verify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: expectedInitialVerificationToken.id,
-        }),
+        expect.objectContaining({ id: validVerificationTokenId }),
         validTokenValue.value,
       )
-      expect(mockedUserRepository.checkEmailExists).toHaveBeenCalledWith(validEmail, fakeContext)
-      expect(mockedUserRepository.checkUsernameExists).toHaveBeenCalledWith(validUsername, fakeContext)
+      expect(mockedUnitOfWork.runInTransaction).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledWith(baseRequest.email, fakeContext)
+      expect(mockedIdentityRepository.checkEmailExists).toHaveBeenCalledWith(validEmail, fakeContext)
+      expect(mockedIdGenerator.generateId).toHaveBeenCalledTimes(1)
+      expect(mockedIdentityRepository.save).toHaveBeenCalledWith(expectedIdentity, fakeContext)
+      expect(mockedCredentialRepository.save).toHaveBeenCalledWith(expectedUserCredential, fakeContext)
+      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledWith(usedVerificationToken, fakeContext)
       expect(mockedDomainEventFactory.createSuccessfulSignupEvent).toHaveBeenCalledWith(
-        validUserId,
+        validIdentityId,
         validEmail,
-        request.clientMetadata.deviceLocation,
-        request.clientMetadata.deviceInfo,
-        request.clientMetadata.userIpHash,
+        baseRequest.clientMetadata.deviceLocation,
+        baseRequest.clientMetadata.deviceInfo,
+        baseRequest.clientMetadata.userIpHash,
         now,
       )
-      expect(mockedUserRepository.save).toHaveBeenCalledWith(expectedUser, fakeContext)
-      expect(mockedCredentialRepository.save).toHaveBeenCalledWith(expectedUserCredential, fakeContext)
-      expect(mockedProfileRepository.saveSportsmanProfile).toHaveBeenCalledWith(expectedSportsmanProfile, fakeContext)
-      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledWith(usedVerificationToken, fakeContext)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledWith(successfulSignupEvent, fakeContext)
-    }
-
-    it('should call services, repositories and entities correctly and return the correct result when requested role is sportsman', async () => {
-      const useCase = buildUseCase()
-      const result = await useCase.execute(baseRequest)
-
-      assertCommonCallsAndResult(baseRequest, result, validSportsmanRole, 2)
-      expect(mockedProfileRepository.saveOwnerProfile).not.toHaveBeenCalled()
-    })
-
-    it('should call services, repositories and entities correctly and return the correct result when requested role is owner', async () => {
-      mockedIdGenerator.generateId.mockReset()
-      mockedIdGenerator.generateId
-        .mockReturnValueOnce(validUserId.value)
-        .mockReturnValueOnce(validSportsmanProfileId.value)
-        .mockReturnValueOnce(validOwnerProfileId.value)
-
-      const requestWithOwnerRole = { ...baseRequest, requestedRole: validOwnerRole.value }
-
-      const useCase = buildUseCase()
-      const result = await useCase.execute(requestWithOwnerRole)
-
-      const expectedOwnerProfile = buildExpectedOwnerProfile()
-
-      assertCommonCallsAndResult(requestWithOwnerRole, result, validOwnerRole, 3)
-      expect(mockedProfileRepository.saveOwnerProfile).toHaveBeenCalledTimes(1)
-      expect(mockedProfileRepository.saveOwnerProfile).toHaveBeenCalledWith(expectedOwnerProfile, fakeContext)
+      expect(mockedLogger.warn).not.toHaveBeenCalled()
     })
   })
 
@@ -298,7 +197,7 @@ describe('CreateUser', () => {
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('email', expectedDomainErrorMessage)]),
+          RegisterIdentityApplicationError.invalidInput([RegisterIdentityError.validationError('email', expectedDomainErrorMessage)]),
         )
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
       })
@@ -313,37 +212,7 @@ describe('CreateUser', () => {
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('token', expectedDomainErrorMessage)]),
-        )
-        expect(mockedHasherService.hash).not.toHaveBeenCalled()
-      })
-
-      it('should return error when username is invalid', async () => {
-        const useCase = buildUseCase()
-
-        const invalidUsername = UserUsernameMother.invalid()
-        const expectedDomainErrorMessage = UserDomainException.invalidUsername().message
-
-        const result = await useCase.execute({ ...baseRequest, username: invalidUsername })
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('username', expectedDomainErrorMessage)]),
-        )
-        expect(mockedHasherService.hash).not.toHaveBeenCalled()
-      })
-
-      it('should return error when name is invalid', async () => {
-        const useCase = buildUseCase()
-
-        const invalidUserName = UserNameMother.invalid()
-        const expectedDomainErrorMessage = UserDomainException.invalidUserName().message
-
-        const result = await useCase.execute({ ...baseRequest, name: invalidUserName })
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('name', expectedDomainErrorMessage)]),
+          RegisterIdentityApplicationError.invalidInput([RegisterIdentityError.validationError('token', expectedDomainErrorMessage)]),
         )
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
       })
@@ -358,36 +227,9 @@ describe('CreateUser', () => {
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('password', expectedDomainErrorMessage)]),
-        )
-        expect(mockedHasherService.hash).not.toHaveBeenCalled()
-      })
-
-      it('should return error when user role is invalid', async () => {
-        const useCase = buildUseCase()
-
-        const invalidUserRole = UserRoleMother.invalid()
-        const expectedDomainErrorMessage = UserDomainException.invalidUserRole().message
-
-        const result = await useCase.execute({ ...baseRequest, requestedRole: invalidUserRole })
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('requestedRole', expectedDomainErrorMessage)]),
-        )
-        expect(mockedHasherService.hash).not.toHaveBeenCalled()
-      })
-
-      it('should return error when requested role is admin', async () => {
-        const useCase = buildUseCase()
-
-        const expectedDomainErrorMessage = UserDomainException.userRoleNotSelfAssignable().message
-
-        const result = await useCase.execute({ ...baseRequest, requestedRole: ValidUserRoles.ADMIN })
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([CreateUserError.validationError('requestedRole', expectedDomainErrorMessage)]),
+          RegisterIdentityApplicationError.invalidInput([
+            RegisterIdentityError.validationError('password', expectedDomainErrorMessage),
+          ]),
         )
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
       })
@@ -409,9 +251,9 @@ describe('CreateUser', () => {
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.invalidInput([
-            CreateUserError.validationError('email', expectedInvalidEmailDomainErrorMessage),
-            CreateUserError.validationError('password', expectedInvalidPasswordDomainErrorMessage),
+          RegisterIdentityApplicationError.invalidInput([
+            RegisterIdentityError.validationError('email', expectedInvalidEmailDomainErrorMessage),
+            RegisterIdentityError.validationError('password', expectedInvalidPasswordDomainErrorMessage),
           ]),
         )
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
@@ -444,7 +286,7 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.tokenNotFound())
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.tokenNotFound())
         expect(mockedVerifyTokenService.verify).not.toHaveBeenCalled()
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
         expect(mockedUnitOfWork.runInTransaction).not.toHaveBeenCalled()
@@ -460,7 +302,7 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.tokenExpired(domainException.message))
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.tokenExpired(domainException.message))
         asserLoggerCall(domainException.message, 'Token has already expired', expiredVerificationToken)
         expect(mockedVerifyTokenService.verify).not.toHaveBeenCalled()
       })
@@ -475,7 +317,7 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.tokenAlreadyUsed(domainException.message))
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.tokenAlreadyUsed(domainException.message))
         asserLoggerCall(domainException.message, 'Token was already used', usedVerificationToken)
         expect(mockedVerifyTokenService.verify).not.toHaveBeenCalled()
       })
@@ -491,7 +333,7 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.tokenInvalidOwner(domainException.message))
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.tokenInvalidOwner(domainException.message))
         asserLoggerCall(domainException.message, 'Token belongs to a different email address', verificationToken, {
           requestEmail: validEmail.value,
         })
@@ -508,7 +350,7 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.tokenPurposeMismatch(domainException.message))
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.tokenPurposeMismatch(domainException.message))
         asserLoggerCall(domainException.message, 'Token was not generated for signup', notAccountCreateVerificationToken)
         expect(mockedVerifyTokenService.verify).not.toHaveBeenCalled()
       })
@@ -520,13 +362,13 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.invalidToken())
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.invalidToken())
         expect(mockedLogger.warn).toHaveBeenCalledWith('Token cryptography verification failed', {
           email: validEmail.value,
           purpose: VerificationTokenPurpose.createAccount().value,
           verificationTokenId: validVerificationTokenId.value,
         })
-        expect(mockedUserRepository.checkEmailExists).not.toHaveBeenCalled()
+        expect(mockedIdentityRepository.checkEmailExists).not.toHaveBeenCalled()
         expect(mockedHasherService.hash).not.toHaveBeenCalled()
         expect(mockedUnitOfWork.runInTransaction).not.toHaveBeenCalled()
       })
@@ -556,10 +398,10 @@ describe('CreateUser', () => {
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
+          RegisterIdentityApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
         )
         expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedIdentityRepository.save).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
         expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
@@ -572,14 +414,14 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.invalidToken())
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.invalidToken())
         expect(mockedLogger.warn).toHaveBeenCalledWith('Signup rejected', {
           email: validEmail.value,
           verificationTokenId: validVerificationTokenId.value,
           reason: 'Verification token was replaced while the request was being processed',
         })
         expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedIdentityRepository.save).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
         expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
@@ -591,68 +433,31 @@ describe('CreateUser', () => {
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.invalidToken())
+        expect(result['error']).toStrictEqual(RegisterIdentityApplicationError.invalidToken())
         expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedIdentityRepository.save).not.toHaveBeenCalled()
         expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
         expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
     })
 
     describe('when data is duplicated', () => {
-      const assertLoggerCall = (emailExists: boolean, usernameExists: boolean) => {
-        expect(mockedLogger.warn).toHaveBeenCalledWith('Signup rejected', {
-          username: validUsername.value,
-          email: validEmail.value,
-          reason: 'User is already registered',
-          emailExists,
-          usernameExists,
-        })
-      }
-
-      it('should return error when email is duplicated', async () => {
-        mockedUserRepository.checkEmailExists.mockResolvedValue(true)
-
-        const useCase = buildUseCase()
-        const result = await useCase.execute(baseRequest)
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.duplicatedData([CreateUserError.conflictError('email')]))
-
-        assertLoggerCall(true, false)
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
-      })
-
-      it('should return error when username is duplicated', async () => {
-        mockedUserRepository.checkUsernameExists.mockResolvedValue(true)
-
-        const useCase = buildUseCase()
-        const result = await useCase.execute(baseRequest)
-
-        expect(result.success).toBe(false)
-        expect(result['error']).toStrictEqual(CreateUserApplicationError.duplicatedData([CreateUserError.conflictError('username')]))
-
-        assertLoggerCall(false, true)
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
-      })
-
-      it('should return multiple duplicated errors when both exist', async () => {
-        mockedUserRepository.checkEmailExists.mockResolvedValue(true)
-        mockedUserRepository.checkUsernameExists.mockResolvedValue(true)
+      it('should return duplicatedData and persist nothing when the email is already registered', async () => {
+        mockedIdentityRepository.checkEmailExists.mockResolvedValue(true)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
-          CreateUserApplicationError.duplicatedData([
-            CreateUserError.conflictError('email'),
-            CreateUserError.conflictError('username'),
-          ]),
+          RegisterIdentityApplicationError.duplicatedData([RegisterIdentityError.conflictError('email')]),
         )
-
-        assertLoggerCall(true, true)
-        expect(mockedUserRepository.save).not.toHaveBeenCalled()
+        expect(mockedLogger.warn).toHaveBeenCalledWith('Signup rejected', {
+          email: validEmail.value,
+          reason: 'Identity is already registered',
+        })
+        expect(mockedIdentityRepository.save).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.save).not.toHaveBeenCalled()
         expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
       })
     })
@@ -673,7 +478,7 @@ describe('CreateUser', () => {
       it('should throw error when userRepository fails during save', async () => {
         const dbError = new Error('Unexpected DB error inside transaction')
 
-        mockedUserRepository.save.mockImplementation(() => {
+        mockedIdentityRepository.save.mockImplementation(() => {
           throw dbError
         })
 

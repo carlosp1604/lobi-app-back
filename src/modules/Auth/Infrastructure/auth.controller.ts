@@ -3,7 +3,7 @@ import { LoginUser } from '~/src/modules/Auth/Application/LoginUser/LoginUser'
 import {
   CLIENT_METADATA_SERVICE,
   CLOSE_USER_SESSION,
-  CREATE_USER,
+  REGISTER_IDENTITY,
   GENERATE_VERIFICATION_TOKEN,
   GET_USER_SECURITY_DETAILS_QUERY_HANDLER,
   LOGIN_USER,
@@ -82,10 +82,10 @@ import { ValidateVerificationTokenApplicationRequestDto } from '~/src/modules/Au
 import { ValidateVerificationToken } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationToken'
 import { ValidateVerificationTokenError } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationTokenApplicationError'
 import { ValidateTokenBodyDto } from '~/src/modules/Auth/Infrastructure/Dtos/validate-token-body.dto'
-import { CreateUser } from '~/src/modules/Auth/Application/CreateUser/CreateUser'
-import { CreateUserBodyDto } from '~/src/modules/Auth/Infrastructure/Dtos/create-user-body.dto'
-import { CreateUserApplicationRequestDto } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationRequestDto'
-import { CreateUserApplicationError } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationError'
+import { RegisterIdentity } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentity'
+import { RegisterIdentityBodyDto } from '~/src/modules/Auth/Infrastructure/Dtos/register-identity-body.dto'
+import { RegisterIdentityApplicationRequestDto } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationRequestDto'
+import { RegisterIdentityApplicationError } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationError'
 import { ResetUserPasswordBodyDto } from '~/src/modules/Auth/Infrastructure/Dtos/reset-user-password-body.dto'
 import { ResetUserPasswordApplicationRequestDto } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPasswordApplicationRequestDto'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
@@ -118,7 +118,7 @@ export class AuthController {
     @Inject(REFRESH_SESSION) private readonly refreshSession: RefreshSession,
     @Inject(GENERATE_VERIFICATION_TOKEN) private readonly generateVerificationToken: GenerateVerificationToken,
     @Inject(VALIDATE_VERIFICATION_TOKEN) private readonly validateVerificationToken: ValidateVerificationToken,
-    @Inject(CREATE_USER) private readonly createUser: CreateUser,
+    @Inject(REGISTER_IDENTITY) private readonly registerIdentity: RegisterIdentity,
     @Inject(RESET_USER_PASSWORD) private readonly resetUserPassword: ResetUserPassword,
     @Inject(LOGOUT_USER) private readonly logoutUser: LogoutUser,
     @Inject(CLOSE_USER_SESSION) private readonly closeUserSession: CloseUserSession,
@@ -345,34 +345,31 @@ export class AuthController {
 
   @Post('signup')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async signup(@Req() request: FastifyRequest, @Body() body: CreateUserBodyDto) {
+  async signup(@Req() request: FastifyRequest, @Body() body: RegisterIdentityBodyDto) {
     const requestMetadataDto = this.requestMetadataExtractor.extract(request)
 
     const clientMetadata = await this.clientMetadataService.process(requestMetadataDto)
 
-    const requestDto: CreateUserApplicationRequestDto = {
+    const requestDto: RegisterIdentityApplicationRequestDto = {
       email: body.email,
-      username: body.username,
-      name: body.name,
       password: body.password,
       token: body.token,
-      requestedRole: body.requestedRole,
       clientMetadata,
     }
 
-    const result = await this.createUser.execute(requestDto)
+    const result = await this.registerIdentity.execute(requestDto)
 
     if (!result.success) {
       const { id: errorId, message: errorMessage, errors } = result.error
 
       const obfuscatedErrors = [
-        CreateUserApplicationError.tokenNotFoundId,
-        CreateUserApplicationError.tokenPurposeMismatchId,
-        CreateUserApplicationError.tokenInvalidOwnerId,
-        CreateUserApplicationError.invalidVerificationTokenId,
+        RegisterIdentityApplicationError.tokenNotFoundId,
+        RegisterIdentityApplicationError.tokenPurposeMismatchId,
+        RegisterIdentityApplicationError.tokenInvalidOwnerId,
+        RegisterIdentityApplicationError.invalidVerificationTokenId,
       ]
 
-      if (errorId === CreateUserApplicationError.invalidInputId) {
+      if (errorId === RegisterIdentityApplicationError.invalidInputId) {
         throw new UnprocessableEntityException({
           code: AUTH_CREATE_USER_INVALID_INPUT,
           message: errorMessage,
@@ -380,7 +377,7 @@ export class AuthController {
         })
       }
 
-      if (errorId === CreateUserApplicationError.duplicatedDataId) {
+      if (errorId === RegisterIdentityApplicationError.duplicatedDataId) {
         throw new ConflictException({
           code: AUTH_CREATE_USER_DUPLICATED_DATA,
           message: errorMessage,
@@ -395,14 +392,14 @@ export class AuthController {
         })
       }
 
-      if (errorId === CreateUserApplicationError.tokenExpiredId) {
+      if (errorId === RegisterIdentityApplicationError.tokenExpiredId) {
         throw new GoneException({
           code: AUTH_CREATE_USER_TOKEN_ALREADY_EXPIRED,
           message: errorMessage,
         })
       }
 
-      if (errorId === CreateUserApplicationError.tokenAlreadyUsedId) {
+      if (errorId === RegisterIdentityApplicationError.tokenAlreadyUsedId) {
         throw new ConflictException({
           code: AUTH_CREATE_USER_TOKEN_ALREADY_USED,
           message: errorMessage,
@@ -711,7 +708,6 @@ export class AuthController {
       sessionId: dto.sessionId,
       accessTokenExpiresAt: dto.accessTokenExpiresAt,
       refreshTokenExpiresAt: dto.refreshTokenExpiresAt,
-      userData: dto.userData,
     }
   }
 

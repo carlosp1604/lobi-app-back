@@ -5,20 +5,20 @@ import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceI
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
 import { LogoutUser } from '~/src/modules/Auth/Application/LogoutUser/LogoutUser'
 import { LogoutUserApplicationRequestDto } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationRequestDto'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
 import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { UserSessionDomainException } from '~/src/modules/Auth/Domain/UserSessionDomainException'
 import { LogoutUserApplicationError } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationError'
 import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainException'
 import { StringFormatter } from '~/src/modules/Shared/Domain/StringFormatter'
 
 describe('LogoutUser', () => {
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedClock = mock<ClockServiceInterface>()
   const mockedUnitOfWork = mock<UnitOfWork>()
@@ -32,7 +32,7 @@ describe('LogoutUser', () => {
   const validSessionId = IdentifierMother.valid()
 
   let baseRequest: LogoutUserApplicationRequestDto
-  let userBuilder: UserTestBuilder
+  let userBuilder: IdentityTestBuilder
   let sessionBuilder: UserSessionTestBuilder
 
   const buildUseCase = () => {
@@ -53,7 +53,7 @@ describe('LogoutUser', () => {
       sessionId: validSessionId.value,
     }
 
-    userBuilder = new UserTestBuilder().withId(validUserId)
+    userBuilder = new IdentityTestBuilder().withId(validUserId)
 
     sessionBuilder = new UserSessionTestBuilder()
       .withId(validSessionId)
@@ -85,7 +85,7 @@ describe('LogoutUser', () => {
       expect(mockedSessionRepository.findById).toHaveBeenCalledTimes(1)
       expect(mockedSessionRepository.save).toHaveBeenCalledTimes(1)
 
-      expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(validUserId.value, fakeContext)
+      expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(validUserId, fakeContext)
       expect(mockedSessionRepository.findById).toHaveBeenCalledWith(validSessionId, fakeContext)
 
       expect(session.revokedAt).toEqual(now)
@@ -170,7 +170,7 @@ describe('LogoutUser', () => {
     it('should log warn and and return fail success when user is disabled', async () => {
       const useCase = buildUseCase()
 
-      const disabledUser = userBuilder.withStatus(UserStatus.deactivated()).build()
+      const disabledUser = userBuilder.withStatus(IdentityStatus.deactivated()).build()
       mockedUserRepository.findByIdWithLock.mockResolvedValue(disabledUser)
 
       const result = await useCase.execute(baseRequest)

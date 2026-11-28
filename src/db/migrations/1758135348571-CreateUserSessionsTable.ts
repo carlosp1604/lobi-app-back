@@ -77,9 +77,9 @@ export class CreateUserSessionsTable1758135348571 implements MigrationInterface 
     await queryRunner.createForeignKey(
       'user_sessions',
       new TableForeignKey({
-        name: 'foreign_key_user_sessions_user',
+        name: 'foreign_key_user_sessions_identity',
         columnNames: ['user_id'],
-        referencedTableName: 'users',
+        referencedTableName: 'identities',
         referencedColumnNames: ['id'],
         onDelete: 'CASCADE',
       }),
@@ -103,7 +103,7 @@ export class CreateUserSessionsTable1758135348571 implements MigrationInterface 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP INDEX IF EXISTS index_user_sessions_active_lookup')
     await queryRunner.dropIndex('user_sessions', 'index_user_sessions_user_id')
-    await queryRunner.dropForeignKey('user_sessions', 'foreign_key_user_sessions_user')
+    await queryRunner.dropForeignKey('user_sessions', 'foreign_key_user_sessions_identity')
     await queryRunner.dropTable('user_sessions', true)
   }
 }
