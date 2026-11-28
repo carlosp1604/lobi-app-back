@@ -16,6 +16,7 @@ import {
 import { LoginUserBodyDto } from '~/src/modules/Auth/Infrastructure/Dtos/login-user-body.dto'
 import { LoginUserApplicationError } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationError'
 import { LoginUserApplicationRequestDto } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationRequestDto'
+import { LoginUserApplicationResponseDto } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationResponseDto'
 import {
   AUTH_CLOSE_SESSION_INVALID_SESSION_ID_FORMAT,
   AUTH_CREATE_USER_DUPLICATED_DATA,
@@ -66,6 +67,7 @@ import {
 import { ConfigService } from '@nestjs/config'
 import { Env } from '~/src/modules/Shared/Infrastructure/env.schema'
 import { RefreshSessionApplicationRequestDto } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationRequestDto'
+import { RefreshSessionApplicationResponseDto } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationResponseDto'
 import { RefreshSession } from '~/src/modules/Auth/Application/RefreshSession/RefreshSession'
 import { RefreshSessionApplicationError } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationError'
 import { RefreshToken } from '~/src/modules/Auth/Infrastructure/Decorators/refresh-token.decorator'
@@ -182,7 +184,7 @@ export class AuthController {
 
     this.setCookies(response, accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt)
 
-    return result.value
+    return this.toSessionResponse(result.value)
   }
 
   @Post('refresh')
@@ -225,7 +227,7 @@ export class AuthController {
 
     this.setCookies(response, accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt)
 
-    return result.value
+    return this.toSessionResponse(result.value)
   }
 
   @Post('verify-email/signup')
@@ -699,6 +701,18 @@ export class AuthController {
     }
 
     throw new InternalServerErrorException(error)
+  }
+
+  /**
+   * Tokens are delivered only through HttpOnly cookies, so they must never be part of the response body
+   */
+  private toSessionResponse(dto: LoginUserApplicationResponseDto | RefreshSessionApplicationResponseDto) {
+    return {
+      sessionId: dto.sessionId,
+      accessTokenExpiresAt: dto.accessTokenExpiresAt,
+      refreshTokenExpiresAt: dto.refreshTokenExpiresAt,
+      userData: dto.userData,
+    }
   }
 
   private setCookies(

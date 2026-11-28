@@ -245,8 +245,6 @@ describe('AuthController', () => {
 
         expect(response.status).toBe(200)
         expect(response.body).toEqual({
-          accessToken: expect.any(String),
-          refreshToken: expect.any(String),
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,
@@ -434,8 +432,6 @@ describe('AuthController', () => {
 
         expect(response.status).toBe(200)
         expect(response.body).toEqual<Record<string, unknown>>({
-          accessToken: expect.any(String),
-          refreshToken: expect.any(String),
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,

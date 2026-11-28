@@ -117,6 +117,13 @@ describe('AuthController', () => {
     userData: { id: 'expected-user-id' } as unknown as UserApplicationDto,
   }
 
+  const expectedLoginRefreshResponseBody = {
+    sessionId: expectedLoginRefreshResponse.sessionId,
+    accessTokenExpiresAt: expectedLoginRefreshResponse.accessTokenExpiresAt,
+    refreshTokenExpiresAt: expectedLoginRefreshResponse.refreshTokenExpiresAt,
+    userData: expectedLoginRefreshResponse.userData,
+  }
+
   const assertMetadataFlowWasCalled = (request: FastifyRequest) => {
     expect(mockedRequestMetadataExtractor.extract).toHaveBeenCalledWith(request)
     expect(mockedClientMetadataService.process).toHaveBeenCalledWith(mockedRawRequestMetadata)
@@ -237,7 +244,7 @@ describe('AuthController', () => {
         })
 
         assertAuthCookiesWereSet('expected-access-token', 'expected-refresh-token')
-        expect(result).toEqual(expectedLoginRefreshResponse)
+        expect(result).toStrictEqual(expectedLoginRefreshResponseBody)
       })
     })
 
@@ -436,7 +443,7 @@ describe('AuthController', () => {
         })
 
         assertAuthCookiesWereSet('expected-access-token', 'expected-refresh-token')
-        expect(result).toEqual(expectedLoginRefreshResponse)
+        expect(result).toStrictEqual(expectedLoginRefreshResponseBody)
       })
     })
 
