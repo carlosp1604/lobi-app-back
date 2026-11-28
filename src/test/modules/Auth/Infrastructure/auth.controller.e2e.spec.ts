@@ -26,6 +26,7 @@ import {
   EMAIL_SENDER_SERVICE,
   HASHER_SERVICE,
   PASSWORD_HASHER_SERVICE,
+  VERIFICATION_TOKEN_HASHER_SERVICE,
   TOKEN_GENERATOR,
 } from '~/src/modules/Auth/Infrastructure/auth.tokens'
 import { TokenGeneratorApplicationServiceInterface } from '~/src/modules/Auth/Application/TokenGenerator/TokenGeneratorApplicationServiceInterface'
@@ -245,8 +246,6 @@ describe('AuthController', () => {
 
         expect(response.status).toBe(200)
         expect(response.body).toEqual({
-          accessToken: expect.any(String),
-          refreshToken: expect.any(String),
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,
@@ -434,8 +433,6 @@ describe('AuthController', () => {
 
         expect(response.status).toBe(200)
         expect(response.body).toEqual<Record<string, unknown>>({
-          accessToken: expect.any(String),
-          refreshToken: expect.any(String),
           sessionId: expect.any(String),
           accessTokenExpiresAt: expectIsoDate,
           refreshTokenExpiresAt: expectIsoDate,
@@ -718,7 +715,7 @@ describe('AuthController', () => {
     beforeEach(async () => {
       verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(dataSource.manager)
 
-      const tokenHasher = await app.resolve<HasherServiceInterface>(PASSWORD_HASHER_SERVICE)
+      const tokenHasher = await app.resolve<HasherServiceInterface>(VERIFICATION_TOKEN_HASHER_SERVICE)
       const tokenHash = await tokenHasher.hash(validTokenValue)
 
       rawVerificationToken = makeRawVerificationToken({
@@ -952,8 +949,8 @@ describe('AuthController', () => {
     })
 
     const saveTokenInDatabase = async (overrides: Partial<VerificationTokenRawModel> = {}) => {
-      const passwordHasher = await app.resolve<HasherServiceInterface>(PASSWORD_HASHER_SERVICE)
-      const tokenHash = await passwordHasher.hash(tokenValue.value)
+      const tokenHasher = await app.resolve<HasherServiceInterface>(VERIFICATION_TOKEN_HASHER_SERVICE)
+      const tokenHash = await tokenHasher.hash(tokenValue.value)
       const rawToken = makeRawVerificationToken({
         id: IdentifierMother.valid().value,
         email: userEmail.value,
@@ -1173,7 +1170,8 @@ describe('AuthController', () => {
 
     const saveSetupInDatabase = async (overrides: Partial<VerificationTokenRawModel> = {}) => {
       const passwordHasher = await app.resolve<HasherServiceInterface>(PASSWORD_HASHER_SERVICE)
-      const tokenHash = await passwordHasher.hash(validTokenValue.value)
+      const tokenHasher = await app.resolve<HasherServiceInterface>(VERIFICATION_TOKEN_HASHER_SERVICE)
+      const tokenHash = await tokenHasher.hash(validTokenValue.value)
       const oldPasswordHash = await passwordHasher.hash(validOldPassword.value)
 
       const userId = IdentifierMother.valid().value
@@ -1296,8 +1294,8 @@ describe('AuthController', () => {
         })
 
         it('should throw NotFoundException when user does not exist', async () => {
-          const passwordHasher = await app.resolve<HasherServiceInterface>(PASSWORD_HASHER_SERVICE)
-          const tokenHash = await passwordHasher.hash(validTokenValue.value)
+          const tokenHasher = await app.resolve<HasherServiceInterface>(VERIFICATION_TOKEN_HASHER_SERVICE)
+          const tokenHash = await tokenHasher.hash(validTokenValue.value)
 
           await verificationTokenDatabaseHelper.save(
             makeRawVerificationToken({

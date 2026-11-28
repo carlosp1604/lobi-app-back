@@ -2,6 +2,8 @@
 import { mock, mockReset } from 'jest-mock-extended'
 import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
+import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
+import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
@@ -36,6 +38,7 @@ import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCre
 describe('ResetUserPassword', () => {
   const mockedUserRepository = mock<UserRepositoryInterface>()
   const mockedCredentialRepository = mock<UserCredentialRepositoryInterface>()
+  const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedVerificationTokenRepository = mock<VerificationTokenRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
   const mockedVerifyTokenService = mock<VerifyTokenService>()
@@ -69,6 +72,7 @@ describe('ResetUserPassword', () => {
     return new ResetUserPassword(
       mockedUserRepository,
       mockedCredentialRepository,
+      mockedSessionRepository,
       mockedVerificationTokenRepository,
       mockedDomainEventRepository,
       mockedVerifyTokenService,
@@ -84,6 +88,7 @@ describe('ResetUserPassword', () => {
     jest.restoreAllMocks()
     mockReset(mockedUserRepository)
     mockReset(mockedCredentialRepository)
+    mockReset(mockedSessionRepository)
     mockReset(mockedVerificationTokenRepository)
     mockReset(mockedDomainEventRepository)
     mockReset(mockedVerifyTokenService)
@@ -116,7 +121,8 @@ describe('ResetUserPassword', () => {
     })
 
     const expectedVerificationToken = verificationTokenBuilder.build()
-    mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(expectedVerificationToken)
+    mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expectedVerificationToken)
+    mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.build())
     mockedVerifyTokenService.verify.mockResolvedValue(true)
 
     userTestBuilder = new UserTestBuilder()
@@ -131,7 +137,9 @@ describe('ResetUserPassword', () => {
     const expectedCredential = userCredentialBuilder.build()
 
     mockedUserRepository.findByEmail.mockResolvedValue(expectedUser)
+    mockedUserRepository.findByEmailWithLock.mockResolvedValue(expectedUser)
     mockedCredentialRepository.findByUserId.mockResolvedValue(expectedCredential)
+    mockedSessionRepository.findUserActiveSessions.mockResolvedValue([])
 
     mockedDomainEventFactory.createPasswordResetEvent.mockReturnValue(mockedExpectedDomainEvent)
   })
@@ -150,14 +158,16 @@ describe('ResetUserPassword', () => {
       const result = await useCase.execute(baseRequest)
 
       expect(mockedUnitOfWork.runInTransaction).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmail).toHaveBeenCalledTimes(1)
       expect(mockedVerifyTokenService.verify).toHaveBeenCalledTimes(1)
       expect(mockedUserRepository.findByEmail).toHaveBeenCalledTimes(1)
-      expect(mockedCredentialRepository.findByUserId).toHaveBeenCalledTimes(1)
+      expect(mockedUserRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
+      expect(mockedCredentialRepository.findByUserId).toHaveBeenCalledTimes(2)
       expect(mockedHasherService.compare).toHaveBeenCalledTimes(1)
       expect(mockedHasherService.hash).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventFactory.createPasswordResetEvent).toHaveBeenCalledTimes(1)
       expect(mockedCredentialRepository.update).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledWith(validEmail.value, fakeContext)
       expect(mockedVerificationTokenRepository.update).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedLogger.warn).not.toHaveBeenCalled()
@@ -197,6 +207,51 @@ describe('ResetUserPassword', () => {
 
       expect(result.success).toBe(true)
       expect(result['value']).toBeUndefined()
+    })
+  })
+
+  describe('session revocation', () => {
+    it('should revoke every active session of the user after resetting the password', async () => {
+      const activeSessions = [
+        new UserSessionTestBuilder().withUserId(validUserId).withRevokedAt(null).withExpiresAt(futureDate).build(),
+        new UserSessionTestBuilder().withUserId(validUserId).withRevokedAt(null).withExpiresAt(futureDate).build(),
+      ]
+      mockedSessionRepository.findUserActiveSessions.mockResolvedValue(activeSessions)
+
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(true)
+      expect(mockedSessionRepository.findUserActiveSessions).toHaveBeenCalledWith(validUserId, now, fakeContext)
+      expect(mockedSessionRepository.save).toHaveBeenCalledTimes(1)
+
+      const [savedSessions, sessionCtx] = mockedSessionRepository.save.mock.calls[0]
+      expect(savedSessions).toHaveLength(2)
+      expect(savedSessions.every((session) => session.revokedAt?.getTime() === now.getTime())).toBe(true)
+      expect(sessionCtx).toBe(fakeContext)
+    })
+
+    it('should not save sessions when the user has no active sessions', async () => {
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(true)
+      expect(mockedSessionRepository.findUserActiveSessions).toHaveBeenCalledTimes(1)
+      expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+    })
+
+    it('should not revoke sessions when the new password is the same as the current one', async () => {
+      mockedHasherService.compare.mockResolvedValue(true)
+
+      const useCase = buildUseCase()
+
+      const result = await useCase.execute(baseRequest)
+
+      expect(result.success).toBe(false)
+      expect(mockedSessionRepository.findUserActiveSessions).not.toHaveBeenCalled()
+      expect(mockedSessionRepository.save).not.toHaveBeenCalled()
     })
   })
 
@@ -280,7 +335,7 @@ describe('ResetUserPassword', () => {
 
     describe('when token is not valid (not found, expired, used, incorrect code, incorrect user, incorrect purpose)', () => {
       it('should return notFound error when token does not exist', async () => {
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(null)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(null)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -294,7 +349,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken error when token is already expired', async () => {
         const expiredVerificationToken = verificationTokenBuilder.withExpiresAt(pastDate).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(expiredVerificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expiredVerificationToken)
 
         const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyExpired().message
 
@@ -318,7 +373,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken error when token is already used', async () => {
         const usedVerificationToken = verificationTokenBuilder.withUsedAt(pastDate).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(usedVerificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(usedVerificationToken)
 
         const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyUsed().message
 
@@ -344,7 +399,7 @@ describe('ResetUserPassword', () => {
       it('should return invalidToken when token does not belong to user', async () => {
         const anotherEmail = EmailAddressMother.random()
         const verificationToken = verificationTokenBuilder.withEmail(anotherEmail).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(verificationToken)
 
         const expectedDomainException = VerificationTokenDomainException.cannotBeUsedByUser(validEmail.value)
 
@@ -370,7 +425,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken when token cannot be used for the current operation', async () => {
         const notResetPasswordToken = verificationTokenBuilder.withPurpose(VerificationTokenPurpose.createAccount()).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(notResetPasswordToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(notResetPasswordToken)
 
         const expectedDomainException = VerificationTokenDomainException.cannotBeUsedForPurpose()
 
@@ -409,11 +464,14 @@ describe('ResetUserPassword', () => {
           verificationTokenId: validTokenId.value,
         })
         expect(mockedUserRepository.findByEmail).not.toHaveBeenCalled()
+        expect(mockedHasherService.hash).not.toHaveBeenCalled()
+        expect(mockedHasherService.compare).not.toHaveBeenCalled()
+        expect(mockedUnitOfWork.runInTransaction).not.toHaveBeenCalled()
       })
 
       it('should throw exception when entity returns a unexpected VerificationTokenDomainException', async () => {
         const verificationToken = verificationTokenBuilder.build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(verificationToken)
 
         const unhandledDomainError = VerificationTokenDomainException.invalidTokenHash()
         jest.spyOn(verificationToken, 'validate').mockImplementation(() => {
@@ -501,6 +559,74 @@ describe('ResetUserPassword', () => {
       })
     })
 
+    describe('when state changes concurrently', () => {
+      it('should return tokenAlreadyUsed and persist nothing when the token was used concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationTokenBuilder.withUsedAt(now).build())
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(
+          ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
+        )
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return invalidToken and persist nothing when the token was replaced concurrently', async () => {
+        const replacementToken = verificationTokenBuilder.withId(IdentifierMother.valid()).build()
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(replacementToken)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(ResetUserPasswordApplicationError.invalidToken())
+        expect(mockedLogger.warn).toHaveBeenCalledWith('Password reset rejected', {
+          email: validEmail.value,
+          verificationTokenId: validTokenId.value,
+          reason: 'Verification token was replaced while the request was being processed',
+        })
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return invalidToken and persist nothing when the token was deleted concurrently', async () => {
+        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(null)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(ResetUserPasswordApplicationError.invalidToken())
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return userDisabled and not use the token when the user is disabled before the transaction starts', async () => {
+        const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
+        mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result).toEqual({
+          success: false,
+          error: ResetUserPasswordApplicationError.userDisabled(),
+        })
+        expect(mockedVerificationTokenRepository.findByEmailWithLock).not.toHaveBeenCalled()
+        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+      })
+    })
+
     describe('when infrastructure fails', () => {
       it('should throw error when HasherService fails during hashing', async () => {
         const hashingError = new Error('Unexpected hashing error')
@@ -523,7 +649,7 @@ describe('ResetUserPassword', () => {
 
         const useCase = buildUseCase()
         await expect(useCase.execute(baseRequest)).rejects.toThrow(dbError)
-        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
     })
   })

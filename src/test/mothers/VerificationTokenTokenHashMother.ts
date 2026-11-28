@@ -3,14 +3,11 @@ import { VerificationTokenTokenHash } from '~/src/modules/Auth/Domain/ValueObjec
 
 export class VerificationTokenTokenHashMother {
   static valid(): VerificationTokenTokenHash {
-    return VerificationTokenTokenHash.fromString('$2b$10$CwTycUXWue0Thq9StjUM0uJ8FhVG0aUoUsvhj5kLVJk0r8O.3/0Fe')
+    return VerificationTokenTokenHash.fromString('3Hq1p8Zr0mI2yPq3w9N4k7lT6uYcV0bX5sA1dE2fG3g=')
   }
 
   static random(): VerificationTokenTokenHash {
-    const prefix = '$2b$10$'
-
-    const randomSuffix = randomBytes(40).toString('base64').replace(/\+/g, '.').substring(0, 53)
-
-    return VerificationTokenTokenHash.fromString(`${prefix}${randomSuffix}`)
+    const hash = randomBytes(32).toString('base64')
+    return VerificationTokenTokenHash.fromString(hash)
   }
 }

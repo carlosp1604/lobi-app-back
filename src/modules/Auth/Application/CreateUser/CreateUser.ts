@@ -67,39 +67,29 @@ export class CreateUser {
 
     const { deviceInfo, userIpHash, deviceLocation } = request.clientMetadata
 
+    const verifyTokenResult = await this.findAndVerifyToken(email, tokenValue, now)
+
+    if (!verifyTokenResult.success) {
+      return verifyTokenResult
+    }
+
+    const verificationToken = verifyTokenResult.value
+
+    // Password hashing is expensive, so it only runs once the verification code has been proven valid
     const passwordHashString = await this.hasherService.hash(password.value)
     const passwordHash = PasswordHash.fromString(passwordHashString)
 
     return this.unitOfWork.runInTransaction(async (context: TxContext) => {
-      const verificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
+      const lockTokenResult = await this.lockAndRevalidateToken(verificationToken, email, now, context)
 
-      if (!verificationToken) {
-        return fail(CreateUserApplicationError.tokenNotFound())
+      if (!lockTokenResult.success) {
+        return lockTokenResult
       }
 
-      const createAccountVerificationTokenPurpose = VerificationTokenPurpose.createAccount()
-      const validateTokenResult = verificationToken.validate(now, email, createAccountVerificationTokenPurpose)
+      const lockedVerificationToken = lockTokenResult.value
 
-      if (!validateTokenResult.success) {
-        return this.handleDomainError(validateTokenResult.error, verificationToken, email)
-      }
-
-      const isCryptoValid = await this.verifyTokenService.verify(verificationToken, tokenValue.value)
-
-      if (!isCryptoValid) {
-        this.loggerService.warn('Token cryptography verification failed', {
-          email: verificationToken.email.value,
-          verificationTokenId: verificationToken.id.value,
-          purpose: createAccountVerificationTokenPurpose,
-        })
-
-        return fail(CreateUserApplicationError.invalidToken())
-      }
-
-      const [emailExists, usernameExists] = await Promise.all([
-        await this.userRepository.checkEmailExists(email, context),
-        await this.userRepository.checkUsernameExists(username, context),
-      ])
+      const emailExists = await this.userRepository.checkEmailExists(email, context)
+      const usernameExists = await this.userRepository.checkUsernameExists(username, context)
 
       if (emailExists || usernameExists) {
         this.loggerService.warn('Signup rejected', {
@@ -121,6 +111,8 @@ export class CreateUser {
 
         return fail(CreateUserApplicationError.duplicatedData(errors))
       }
+
+      lockedVerificationToken.markAsUsed(now, email, VerificationTokenPurpose.createAccount())
 
       const userId = Identifier.create(this.idGeneratorService.generateId())
       const user = User.create(userId, email, username, name, userRole, now)
@@ -145,8 +137,6 @@ export class CreateUser {
         now,
       )
 
-      verificationToken.markAsUsed(now, email, VerificationTokenPurpose.createAccount())
-
       await this.userRepository.save(user, context)
       await this.credentialRepository.save(userCredential, context)
       await this.profileRepository.saveSportsmanProfile(sportsmanProfile, context)
@@ -155,11 +145,78 @@ export class CreateUser {
         await this.profileRepository.saveOwnerProfile(ownerProfile, context)
       }
 
-      await this.verificationTokenRepository.update(verificationToken, context)
+      await this.verificationTokenRepository.update(lockedVerificationToken, context)
       await this.domainEventRepository.save(domainEvent, context)
 
       return success(undefined)
     })
+  }
+
+  /**
+   * Verifies the code outside of any transaction, so no row lock or DB connection is held while hashing
+   */
+  private async findAndVerifyToken(
+    email: EmailAddress,
+    tokenValue: VerificationTokenValue,
+    now: Date,
+  ): Promise<Result<VerificationToken, CreateUserApplicationError>> {
+    const verificationToken = await this.verificationTokenRepository.findByEmail(email.value)
+
+    if (!verificationToken) {
+      return fail(CreateUserApplicationError.tokenNotFound())
+    }
+
+    const createAccountVerificationTokenPurpose = VerificationTokenPurpose.createAccount()
+    const validateTokenResult = verificationToken.validate(now, email, createAccountVerificationTokenPurpose)
+
+    if (!validateTokenResult.success) {
+      return this.handleDomainError(validateTokenResult.error, verificationToken, email)
+    }
+
+    const isCryptoValid = await this.verifyTokenService.verify(verificationToken, tokenValue.value)
+
+    if (!isCryptoValid) {
+      this.loggerService.warn('Token cryptography verification failed', {
+        email: verificationToken.email.value,
+        verificationTokenId: verificationToken.id.value,
+        purpose: createAccountVerificationTokenPurpose.value,
+      })
+
+      return fail(CreateUserApplicationError.invalidToken())
+    }
+
+    return success(verificationToken)
+  }
+
+  /**
+   * Reads the token again under a row lock, so concurrent requests are serialized and the domain decides
+   * whether it can still be used (it may have been used or replaced since it was verified)
+   */
+  private async lockAndRevalidateToken(
+    verifiedToken: VerificationToken,
+    email: EmailAddress,
+    now: Date,
+    context: TxContext,
+  ): Promise<Result<VerificationToken, CreateUserApplicationError>> {
+    const lockedVerificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
+
+    if (!lockedVerificationToken || !lockedVerificationToken.id.equals(verifiedToken.id)) {
+      this.loggerService.warn('Signup rejected', {
+        email: email.value,
+        verificationTokenId: verifiedToken.id.value,
+        reason: 'Verification token was replaced while the request was being processed',
+      })
+
+      return fail(CreateUserApplicationError.invalidToken())
+    }
+
+    const validateTokenResult = lockedVerificationToken.validate(now, email, VerificationTokenPurpose.createAccount())
+
+    if (!validateTokenResult.success) {
+      return this.handleDomainError(validateTokenResult.error, lockedVerificationToken, email)
+    }
+
+    return success(lockedVerificationToken)
   }
 
   private validateInput(request: CreateUserApplicationRequestDto): Result<ValidatedCreateUserInput, CreateUserApplicationError> {
@@ -191,7 +248,7 @@ export class CreateUser {
       inputErrors.push(CreateUserError.validationError('password', passwordResult.error.message))
     }
 
-    const roleResult = UserRole.safeCreate(request.requestedRole)
+    const roleResult = UserRole.safeCreateSelfAssignable(request.requestedRole)
     if (!roleResult.success) {
       inputErrors.push(CreateUserError.validationError('requestedRole', roleResult.error.message))
     }
@@ -221,7 +278,7 @@ export class CreateUser {
     exception: VerificationTokenDomainException,
     verificationToken: VerificationToken,
     requestEmail: EmailAddress,
-  ): Result<void, CreateUserApplicationError> {
+  ): Result<never, CreateUserApplicationError> {
     const tokenState = {
       verificationTokenId: verificationToken.id.value,
       email: verificationToken.email.value,

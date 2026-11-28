@@ -298,7 +298,7 @@ export class Activity {
     this._currentParticipants = this._currentParticipants.add(IntegerNumber.create(1))
 
     const participantJoinedDomainEvent = DomainEvent.create(
-      activityConfirmedDomainEventId,
+      participantJoinedDomainEventId,
       DomainEventName.participantJoined(),
       DomainEventAggregateType.activity(),
       this.id,
@@ -316,7 +316,7 @@ export class Activity {
       this._status = ActivityStatus.confirmed()
 
       const activityConfirmedDomainEvent = DomainEvent.create(
-        participantJoinedDomainEventId,
+        activityConfirmedDomainEventId,
         DomainEventName.activityConfirmed(),
         DomainEventAggregateType.activity(),
         this.id,

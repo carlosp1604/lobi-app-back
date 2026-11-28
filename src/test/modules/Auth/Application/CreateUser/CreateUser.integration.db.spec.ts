@@ -9,6 +9,7 @@ import { DomainEventDatabaseHelper } from '~/src/test/modules/Shared/Infrastruct
 import { SportsmanProfileDatabaseHelper } from '~/src/test/modules/User/Infrastructure/Profile/SportsmanProfileDatabaseHelper'
 import { OwnerProfileDatabaseHelper } from '~/src/test/modules/User/Infrastructure/Profile/OwnerProfileDatabaseHelper'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
+import { HmacHasherService } from '~/src/modules/Auth/Infrastructure/Services/HmacHasherService'
 import { BCryptHasherService } from '~/src/modules/Auth/Infrastructure/Services/BCryptHasherService'
 import { env } from '~/src/modules/Shared/Infrastructure/env.loader'
 import { NodeIdGeneratorService } from '~/src/modules/Shared/Infrastructure/Services/NodeIdGeneratorService'
@@ -70,10 +71,11 @@ describe('CreateUser', () => {
   const mockedResolver = mock<TypeOrmManagerResolver>()
 
   const passwordHasher = new BCryptHasherService(env.SALT_ROUNDS)
+  const tokenHasher = new HmacHasherService(env.VERIFICATION_TOKEN_HASH_SECRET)
   const idGenerator = new NodeIdGeneratorService()
   const authDomainEventFactory = new AuthDomainEventFactory(idGenerator)
   const loggerService = new LoggerServiceMock()
-  const verifyTokenService = new VerifyTokenService(passwordHasher)
+  const verifyTokenService = new VerifyTokenService(tokenHasher)
 
   beforeEach(async () => {
     mockReset(mockedResolver)
@@ -87,7 +89,7 @@ describe('CreateUser', () => {
     verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(runner.manager)
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
 
-    const tokenHash = await passwordHasher.hash(tokenValue.value)
+    const tokenHash = await tokenHasher.hash(tokenValue.value)
 
     existingRawToken = makeRawVerificationToken({
       email: userEmail.value,

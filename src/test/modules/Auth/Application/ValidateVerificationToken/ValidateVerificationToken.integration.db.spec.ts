@@ -2,7 +2,7 @@ import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService
 import { ValidateVerificationToken } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationToken'
 import { ValidateVerificationTokenApplicationRequestDto } from '~/src/modules/Auth/Application/ValidateVerificationToken/ValidateVerificationTokenApplicationRequestDto'
 import { PostgreSqlVerificationTokenRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlVerificationTokenRepository'
-import { BCryptHasherService } from '~/src/modules/Auth/Infrastructure/Services/BCryptHasherService'
+import { HmacHasherService } from '~/src/modules/Auth/Infrastructure/Services/HmacHasherService'
 import { ClockServiceMock } from '~/src/test/utils/ClockServiceMock'
 import { VerificationTokenDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/VerificationTokenDatabaseHelper'
 import { mock, mockReset } from 'jest-mock-extended'
@@ -30,7 +30,7 @@ describe('ValidateVerificationToken', () => {
   const wrongTokenValue = VerificationTokenValueMother.random().value
 
   const mockedResolver = mock<TypeOrmManagerResolver>()
-  const hasherService = new BCryptHasherService(env.SALT_ROUNDS)
+  const hasherService = new HmacHasherService(env.VERIFICATION_TOKEN_HASH_SECRET)
 
   let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
   let runner: QueryRunner
