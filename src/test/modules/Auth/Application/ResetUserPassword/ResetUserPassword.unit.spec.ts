@@ -121,7 +121,8 @@ describe('ResetUserPassword', () => {
     })
 
     const expectedVerificationToken = verificationTokenBuilder.build()
-    mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(expectedVerificationToken)
+    mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expectedVerificationToken)
+    mockedVerificationTokenRepository.consume.mockResolvedValue(true)
     mockedVerifyTokenService.verify.mockResolvedValue(true)
 
     userTestBuilder = new UserTestBuilder()
@@ -135,6 +136,7 @@ describe('ResetUserPassword', () => {
     userCredentialBuilder = new UserCredentialTestBuilder().withUserId(validUserId).withPasswordHash(oldPasswordHash)
     const expectedCredential = userCredentialBuilder.build()
 
+    mockedUserRepository.findByEmail.mockResolvedValue(expectedUser)
     mockedUserRepository.findByEmailWithLock.mockResolvedValue(expectedUser)
     mockedCredentialRepository.findByUserId.mockResolvedValue(expectedCredential)
     mockedSessionRepository.findUserActiveSessions.mockResolvedValue([])
@@ -156,15 +158,16 @@ describe('ResetUserPassword', () => {
       const result = await useCase.execute(baseRequest)
 
       expect(mockedUnitOfWork.runInTransaction).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.findByEmail).toHaveBeenCalledTimes(1)
       expect(mockedVerifyTokenService.verify).toHaveBeenCalledTimes(1)
+      expect(mockedUserRepository.findByEmail).toHaveBeenCalledTimes(1)
       expect(mockedUserRepository.findByEmailWithLock).toHaveBeenCalledTimes(1)
-      expect(mockedCredentialRepository.findByUserId).toHaveBeenCalledTimes(1)
+      expect(mockedCredentialRepository.findByUserId).toHaveBeenCalledTimes(2)
       expect(mockedHasherService.compare).toHaveBeenCalledTimes(1)
       expect(mockedHasherService.hash).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventFactory.createPasswordResetEvent).toHaveBeenCalledTimes(1)
       expect(mockedCredentialRepository.update).toHaveBeenCalledTimes(1)
-      expect(mockedVerificationTokenRepository.update).toHaveBeenCalledTimes(1)
+      expect(mockedVerificationTokenRepository.consume).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedLogger.warn).not.toHaveBeenCalled()
       expect(mockedLogger.error).not.toHaveBeenCalled()
@@ -182,7 +185,7 @@ describe('ResetUserPassword', () => {
       expect(updatedCredential.lastModifiedAt).toEqual(now)
       expect(credentialCtx).toBe(fakeContext)
 
-      const [tokenAfterUpdate, tokenCtx] = mockedVerificationTokenRepository.update.mock.calls[0]
+      const [tokenAfterUpdate, tokenCtx] = mockedVerificationTokenRepository.consume.mock.calls[0]
       expect(tokenAfterUpdate.usedAt).toEqual(now)
       expect(tokenCtx).toBe(fakeContext)
 
@@ -331,7 +334,7 @@ describe('ResetUserPassword', () => {
 
     describe('when token is not valid (not found, expired, used, incorrect code, incorrect user, incorrect purpose)', () => {
       it('should return notFound error when token does not exist', async () => {
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(null)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(null)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -345,7 +348,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken error when token is already expired', async () => {
         const expiredVerificationToken = verificationTokenBuilder.withExpiresAt(pastDate).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(expiredVerificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(expiredVerificationToken)
 
         const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyExpired().message
 
@@ -369,7 +372,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken error when token is already used', async () => {
         const usedVerificationToken = verificationTokenBuilder.withUsedAt(pastDate).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(usedVerificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(usedVerificationToken)
 
         const expectedDomainErrorMessage = VerificationTokenDomainException.alreadyUsed().message
 
@@ -395,7 +398,7 @@ describe('ResetUserPassword', () => {
       it('should return invalidToken when token does not belong to user', async () => {
         const anotherEmail = EmailAddressMother.random()
         const verificationToken = verificationTokenBuilder.withEmail(anotherEmail).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(verificationToken)
 
         const expectedDomainException = VerificationTokenDomainException.cannotBeUsedByUser(validEmail.value)
 
@@ -421,7 +424,7 @@ describe('ResetUserPassword', () => {
 
       it('should return invalidToken when token cannot be used for the current operation', async () => {
         const notResetPasswordToken = verificationTokenBuilder.withPurpose(VerificationTokenPurpose.createAccount()).build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(notResetPasswordToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(notResetPasswordToken)
 
         const expectedDomainException = VerificationTokenDomainException.cannotBeUsedForPurpose()
 
@@ -459,12 +462,15 @@ describe('ResetUserPassword', () => {
           purpose: VerificationTokenPurpose.resetPassword().value,
           verificationTokenId: validTokenId.value,
         })
-        expect(mockedUserRepository.findByEmailWithLock).not.toHaveBeenCalled()
+        expect(mockedUserRepository.findByEmail).not.toHaveBeenCalled()
+        expect(mockedHasherService.hash).not.toHaveBeenCalled()
+        expect(mockedHasherService.compare).not.toHaveBeenCalled()
+        expect(mockedUnitOfWork.runInTransaction).not.toHaveBeenCalled()
       })
 
       it('should throw exception when entity returns a unexpected VerificationTokenDomainException', async () => {
         const verificationToken = verificationTokenBuilder.build()
-        mockedVerificationTokenRepository.findByEmailWithLock.mockResolvedValue(verificationToken)
+        mockedVerificationTokenRepository.findByEmail.mockResolvedValue(verificationToken)
 
         const unhandledDomainError = VerificationTokenDomainException.invalidTokenHash()
         jest.spyOn(verificationToken, 'validate').mockImplementation(() => {
@@ -483,7 +489,7 @@ describe('ResetUserPassword', () => {
 
     describe('when user or credential issues occur', () => {
       it('should return userNotFound error when user does not exist', async () => {
-        mockedUserRepository.findByEmailWithLock.mockResolvedValue(null)
+        mockedUserRepository.findByEmail.mockResolvedValue(null)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -501,7 +507,7 @@ describe('ResetUserPassword', () => {
 
       it('should return userDisabled error when user is not active', async () => {
         const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
-        mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
+        mockedUserRepository.findByEmail.mockResolvedValue(inactiveUser)
 
         const useCase = buildUseCase()
         const result = await useCase.execute(baseRequest)
@@ -552,6 +558,43 @@ describe('ResetUserPassword', () => {
       })
     })
 
+    describe('when state changes concurrently', () => {
+      it('should return tokenAlreadyUsed and not update the credential when the token could not be consumed', async () => {
+        mockedVerificationTokenRepository.consume.mockResolvedValue(false)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result).toEqual({
+          success: false,
+          error: ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message),
+        })
+        expect(mockedLogger.warn).toHaveBeenCalledWith('Password reset rejected', {
+          email: validEmail.value,
+          verificationTokenId: validTokenId.value,
+          reason: 'Verification token was consumed by a concurrent request',
+        })
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+        expect(mockedSessionRepository.save).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
+      })
+
+      it('should return userDisabled and not consume the token when the user is disabled before the transaction starts', async () => {
+        const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
+        mockedUserRepository.findByEmailWithLock.mockResolvedValue(inactiveUser)
+
+        const useCase = buildUseCase()
+        const result = await useCase.execute(baseRequest)
+
+        expect(result).toEqual({
+          success: false,
+          error: ResetUserPasswordApplicationError.userDisabled(),
+        })
+        expect(mockedVerificationTokenRepository.consume).not.toHaveBeenCalled()
+        expect(mockedCredentialRepository.update).not.toHaveBeenCalled()
+      })
+    })
+
     describe('when infrastructure fails', () => {
       it('should throw error when HasherService fails during hashing', async () => {
         const hashingError = new Error('Unexpected hashing error')
@@ -574,7 +617,7 @@ describe('ResetUserPassword', () => {
 
         const useCase = buildUseCase()
         await expect(useCase.execute(baseRequest)).rejects.toThrow(dbError)
-        expect(mockedVerificationTokenRepository.update).not.toHaveBeenCalled()
+        expect(mockedDomainEventRepository.save).not.toHaveBeenCalled()
       })
     })
   })

@@ -15,6 +15,7 @@ import {
   GENERATE_VERIFICATION_TOKEN,
   GET_USER_SECURITY_DETAILS_QUERY_HANDLER,
   HASHER_SERVICE,
+  VERIFICATION_TOKEN_HASHER_SERVICE,
   IP_VALIDATOR,
   LOGIN_USER,
   LOGOUT_USER,
@@ -183,6 +184,14 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       inject: [ConfigService],
     },
     {
+      // Verification codes are short-lived and protected by attempt limits, so a fast HMAC is enough (bcrypt here enabled DoS)
+      provide: VERIFICATION_TOKEN_HASHER_SERVICE,
+      useFactory: (configService: ConfigService<Env, true>) => {
+        return new HmacHasherService(configService.get('VERIFICATION_TOKEN_HASH_SECRET', { infer: true }))
+      },
+      inject: [ConfigService],
+    },
+    {
       provide: DEVICE_LOCATION_RESOLVER,
       useFactory: (loggerFactory: LoggerFactoryInterface) => {
         return new IpGuideLocationResolverService(loggerFactory.createLogger(IpGuideLocationResolverService.name))
@@ -262,7 +271,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
       useFactory: (hasherService: HasherServiceInterface) => {
         return new VerifyTokenService(hasherService)
       },
-      inject: [PASSWORD_HASHER_SERVICE],
+      inject: [VERIFICATION_TOKEN_HASHER_SERVICE],
     },
     {
       provide: AUTH_DOMAIN_EVENT_FACTORY,
@@ -391,7 +400,7 @@ import { IpGuideLocationResolverService } from '~/src/modules/Auth/Infrastructur
         DOMAIN_EVENT_REPOSITORY,
         EMAIL_SENDER_SERVICE,
         UNIT_OF_WORK,
-        PASSWORD_HASHER_SERVICE,
+        VERIFICATION_TOKEN_HASHER_SERVICE,
         CLOCK_SERVICE,
         RANDOM_SERVICE,
         ConfigService,

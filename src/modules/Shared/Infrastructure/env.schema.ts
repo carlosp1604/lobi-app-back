@@ -69,6 +69,10 @@ export const EnvSchema = z
       .default(7 * 24 * 60 * 60 * 1000),
     SALT_ROUNDS: z.coerce.number().int().positive().default(12),
     HASH_SECRET: z.string().trim().min(32, { message: 'HASH_SECRET must have at least 32 characters' }),
+    VERIFICATION_TOKEN_HASH_SECRET: z
+      .string()
+      .trim()
+      .min(32, { message: 'VERIFICATION_TOKEN_HASH_SECRET must have at least 32 characters' }),
     USER_MAX_SESSIONS: z.coerce.number().int().positive().default(6),
     ACCESS_COOKIE_NAME: z.string().trim().nonempty().default('x-access-token'),
     REFRESH_COOKIE_NAME: z.string().trim().nonempty().default('x-refresh-token'),

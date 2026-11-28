@@ -32,6 +32,15 @@ export interface VerificationTokenRepositoryInterface {
   update(verificationToken: VerificationToken, context: TxContext): Promise<void>
 
   /**
+   * Atomically persists the usage of a VerificationToken, only if it has not been used yet
+   * The token must have been marked as used before calling this method
+   * @param verificationToken The VerificationToken domain entity (already marked as used)
+   * @param context The transactional context
+   * @returns true if this call consumed the token, false if it was already consumed by another operation
+   */
+  consume(verificationToken: VerificationToken, context: TxContext): Promise<boolean>
+
+  /**
    * Deletes a VerificationToken from the database given its ID
    * @param verificationTokenId VerificationToken ID
    * @param context The transactional context

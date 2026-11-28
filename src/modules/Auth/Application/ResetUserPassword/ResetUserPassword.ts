@@ -22,6 +22,7 @@ import {
 } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPasswordApplicationError'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
 import { PasswordHash } from '~/src/modules/Auth/Domain/ValueObject/PasswordHash'
+import { User } from '~/src/modules/User/Domain/User'
 
 type ValidatedResetPasswordInput = {
   email: EmailAddress
@@ -57,95 +58,101 @@ export class ResetUserPassword {
 
     const { deviceInfo, userIpHash, deviceLocation } = request.clientMetadata
 
+    const verifyTokenResult = await this.findAndVerifyToken(email, tokenValue, now)
+
+    if (!verifyTokenResult.success) {
+      return verifyTokenResult
+    }
+
+    const verificationToken = verifyTokenResult.value
+
+    const findUserResult = await this.findAndValidateUser(email)
+
+    if (!findUserResult.success) {
+      return findUserResult
+    }
+
+    const user = findUserResult.value
+
+    const currentCredential = await this.userCredentialRepository.findByUserId(user.id.value)
+
+    if (!currentCredential) {
+      this.logMissingCredential(user)
+
+      return fail(ResetUserPasswordApplicationError.userDoesNotHaveCredentials())
+    }
+
+    // Password hashing is expensive, so it only runs once the verification code has been proven valid
+    // and always outside of the transaction, so no row lock or DB connection is held while hashing
+    const passwordMatchCurrentOne = await this.hasherService.compare(password.value, currentCredential.passwordHash.value)
+
+    if (passwordMatchCurrentOne) {
+      this.loggerService.warn('Password reset rejected', {
+        userId: user.id.value,
+        reason: 'The new password is the same as the current one',
+      })
+
+      return fail(ResetUserPasswordApplicationError.samePasswordValue())
+    }
+
     const newPasswordHashString = await this.hasherService.hash(password.value)
     const newPasswordHash = PasswordHash.fromString(newPasswordHashString)
 
     return this.unitOfWork.runInTransaction(async (context) => {
-      const verificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
-
-      if (!verificationToken) {
-        return fail(ResetUserPasswordApplicationError.tokenNotFound())
-      }
-
-      const validateTokenResult = verificationToken.validate(now, email, VerificationTokenPurpose.resetPassword())
-
-      if (!validateTokenResult.success) {
-        return this.handleDomainError(validateTokenResult.error, verificationToken, email)
-      }
-
-      const isCryptoValid = await this.verifyTokenService.verify(verificationToken, tokenValue.value)
-
-      if (!isCryptoValid) {
-        this.loggerService.warn('Token cryptography verification failed', {
-          email: verificationToken.email.value,
-          verificationTokenId: verificationToken.id.value,
-          purpose: VerificationTokenPurpose.resetPassword().value,
-        })
-
-        return fail(ResetUserPasswordApplicationError.invalidToken())
-      }
-
       // The user row is locked to serialize with login/refresh, so no new session can be created while the existing ones are revoked
-      const user = await this.userRepository.findByEmailWithLock(email.value, context)
+      const lockedUser = await this.userRepository.findByEmailWithLock(email.value, context)
 
-      if (!user) {
-        this.loggerService.warn('Data anomaly detected', {
-          email: email.value,
-          reason: 'Attempted to consume an orphaned reset-password token for a deleted user',
-        })
-
-        return fail(ResetUserPasswordApplicationError.userNotFound())
-      }
-
-      if (!user.isActive()) {
+      if (!lockedUser || !lockedUser.isActive()) {
         this.loggerService.warn('Password reset rejected', {
           email: email.value,
-          reason: 'User is disabled',
+          reason: 'User was deleted or disabled while the password was being reset',
         })
 
-        return fail(ResetUserPasswordApplicationError.userDisabled())
+        return fail(lockedUser ? ResetUserPasswordApplicationError.userDisabled() : ResetUserPasswordApplicationError.userNotFound())
       }
 
-      const userCredential = await this.userCredentialRepository.findByUserId(user.id.value, context)
+      // Read again under the user lock to avoid overwriting concurrent changes (failed attempts, last login...)
+      const userCredential = await this.userCredentialRepository.findByUserId(lockedUser.id.value, context)
+
       if (!userCredential) {
-        this.loggerService.error('Inconsistent state', undefined, {
-          userId: user.id.value,
-          reason: 'Active user has no credentials',
-        })
+        this.logMissingCredential(lockedUser)
+
         return fail(ResetUserPasswordApplicationError.userDoesNotHaveCredentials())
       }
 
-      const passwordMatchCurrentOne = await this.hasherService.compare(password.value, userCredential.passwordHash.value)
+      verificationToken.markAsUsed(now, email, VerificationTokenPurpose.resetPassword())
 
-      if (passwordMatchCurrentOne) {
+      // Consumed atomically, so two concurrent resets can never reuse the same verification code
+      const tokenConsumed = await this.verificationTokenRepository.consume(verificationToken, context)
+
+      if (!tokenConsumed) {
         this.loggerService.warn('Password reset rejected', {
-          userId: user.id.value,
-          reason: 'The new password is the same as the current one',
+          email: email.value,
+          verificationTokenId: verificationToken.id.value,
+          reason: 'Verification token was consumed by a concurrent request',
         })
 
-        return fail(ResetUserPasswordApplicationError.samePasswordValue())
+        return fail(ResetUserPasswordApplicationError.tokenAlreadyUsed(VerificationTokenDomainException.alreadyUsed().message))
       }
 
       userCredential.updatePasswordHash(newPasswordHash, now)
-      verificationToken.markAsUsed(now, email, VerificationTokenPurpose.resetPassword())
 
       const domainEvent = this.authDomainEventFactory.createPasswordResetEvent(
-        user.id,
-        user.email,
+        lockedUser.id,
+        lockedUser.email,
         deviceLocation,
         deviceInfo,
         userIpHash,
         now,
       )
 
-      const activeSessions = await this.sessionRepository.findUserActiveSessions(user.id, now, context)
+      const activeSessions = await this.sessionRepository.findUserActiveSessions(lockedUser.id, now, context)
 
       for (const session of activeSessions) {
         session.revoke(now)
       }
 
       await this.userCredentialRepository.update(userCredential, context)
-      await this.verificationTokenRepository.update(verificationToken, context)
 
       if (activeSessions.length > 0) {
         await this.sessionRepository.save(activeSessions, context)
@@ -154,6 +161,72 @@ export class ResetUserPassword {
       await this.domainEventRepository.save(domainEvent, context)
 
       return success(undefined)
+    })
+  }
+
+  /**
+   * Verifies the code outside of any transaction, so no row lock or DB connection is held while hashing
+   */
+  private async findAndVerifyToken(
+    email: EmailAddress,
+    tokenValue: VerificationTokenValue,
+    now: Date,
+  ): Promise<Result<VerificationToken, ResetUserPasswordApplicationError>> {
+    const verificationToken = await this.verificationTokenRepository.findByEmail(email.value)
+
+    if (!verificationToken) {
+      return fail(ResetUserPasswordApplicationError.tokenNotFound())
+    }
+
+    const validateTokenResult = verificationToken.validate(now, email, VerificationTokenPurpose.resetPassword())
+
+    if (!validateTokenResult.success) {
+      return this.handleDomainError(validateTokenResult.error, verificationToken, email)
+    }
+
+    const isCryptoValid = await this.verifyTokenService.verify(verificationToken, tokenValue.value)
+
+    if (!isCryptoValid) {
+      this.loggerService.warn('Token cryptography verification failed', {
+        email: verificationToken.email.value,
+        verificationTokenId: verificationToken.id.value,
+        purpose: VerificationTokenPurpose.resetPassword().value,
+      })
+
+      return fail(ResetUserPasswordApplicationError.invalidToken())
+    }
+
+    return success(verificationToken)
+  }
+
+  private async findAndValidateUser(email: EmailAddress): Promise<Result<User, ResetUserPasswordApplicationError>> {
+    const user = await this.userRepository.findByEmail(email.value)
+
+    if (!user) {
+      this.loggerService.warn('Data anomaly detected', {
+        email: email.value,
+        reason: 'Attempted to consume an orphaned reset-password token for a deleted user',
+      })
+
+      return fail(ResetUserPasswordApplicationError.userNotFound())
+    }
+
+    if (!user.isActive()) {
+      this.loggerService.warn('Password reset rejected', {
+        email: email.value,
+        reason: 'User is disabled',
+      })
+
+      return fail(ResetUserPasswordApplicationError.userDisabled())
+    }
+
+    return success(user)
+  }
+
+  private logMissingCredential(user: User): void {
+    this.loggerService.error('Inconsistent state', undefined, {
+      userId: user.id.value,
+      reason: 'Active user has no credentials',
     })
   }
 
@@ -193,7 +266,7 @@ export class ResetUserPassword {
     exception: VerificationTokenDomainException,
     verificationToken: VerificationToken,
     requestEmail: EmailAddress,
-  ): Result<void, ResetUserPasswordApplicationError> {
+  ): Result<never, ResetUserPasswordApplicationError> {
     const tokenState = {
       verificationTokenId: verificationToken.id.value,
       email: verificationToken.email.value,

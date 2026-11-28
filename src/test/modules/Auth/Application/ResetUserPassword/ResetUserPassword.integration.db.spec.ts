@@ -13,6 +13,7 @@ import { ResetUserPasswordApplicationRequestDto } from '~/src/modules/Auth/Appli
 import { QueryRunner } from 'typeorm'
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
+import { HmacHasherService } from '~/src/modules/Auth/Infrastructure/Services/HmacHasherService'
 import { BCryptHasherService } from '~/src/modules/Auth/Infrastructure/Services/BCryptHasherService'
 import { env } from '~/src/modules/Shared/Infrastructure/env.loader'
 import { NodeIdGeneratorService } from '~/src/modules/Shared/Infrastructure/Services/NodeIdGeneratorService'
@@ -70,9 +71,10 @@ describe('ResetUserPassword', () => {
   const mockedResolver = mock<TypeOrmManagerResolver>()
 
   const passwordHasher = new BCryptHasherService(env.SALT_ROUNDS)
+  const tokenHasher = new HmacHasherService(env.VERIFICATION_TOKEN_HASH_SECRET)
   const domainEventFactory = new AuthDomainEventFactory(new NodeIdGeneratorService())
   const loggerService = new LoggerServiceMock()
-  const verifyTokenService = new VerifyTokenService(passwordHasher)
+  const verifyTokenService = new VerifyTokenService(tokenHasher)
 
   beforeEach(async () => {
     mockReset(mockedResolver)
@@ -85,7 +87,7 @@ describe('ResetUserPassword', () => {
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
     userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
-    const tokenHash = await passwordHasher.hash(validTokenValue.value)
+    const tokenHash = await tokenHasher.hash(validTokenValue.value)
     const oldPasswordHash = await passwordHasher.hash(oldPassword.value)
 
     existingRawToken = makeRawVerificationToken({

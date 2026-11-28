@@ -83,6 +83,31 @@ export class PostgreSqlVerificationTokenRepository implements VerificationTokenR
   }
 
   /**
+   * Atomically persists the usage of a VerificationToken, only if it has not been used yet
+   * The token must have been marked as used before calling this method
+   * @param verificationToken The VerificationToken domain entity (already marked as used)
+   * @param context The transactional context
+   * @returns true if this call consumed the token, false if it was already consumed by another operation
+   */
+  public async consume(verificationToken: VerificationToken, context: TxContext): Promise<boolean> {
+    if (!verificationToken.usedAt) {
+      throw new Error('VerificationToken must be marked as used before being consumed')
+    }
+
+    const entityManager = this.entityManagerResolver.resolve(context)
+
+    const result = await entityManager
+      .createQueryBuilder()
+      .update(VerificationTokenEntity)
+      .set({ used_at: verificationToken.usedAt })
+      .where('id = :id', { id: verificationToken.id.value })
+      .andWhere('used_at IS NULL')
+      .execute()
+
+    return result.affected === 1
+  }
+
+  /**
    * Deletes a VerificationToken from the database given its ID
    * @param verificationTokenId VerificationToken ID
    * @param context The transactional context

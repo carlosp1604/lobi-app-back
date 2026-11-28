@@ -2,19 +2,18 @@ import fc from 'fast-check'
 import { VerificationTokenTokenHash } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenTokenHash'
 import { VerificationTokenDomainException } from '~/src/modules/Auth/Domain/VerificationTokenDomainException'
 import { VerificationTokenTokenHashMother } from '~/src/test/mothers/VerificationTokenTokenHashMother'
-import { SECURE_HASH_PATTERN } from '~/src/modules/Shared/Domain/ValueObject/CredentialHashValueObject'
+import { HASH_REGEX } from '~/src/modules/Shared/Domain/ValueObject/HashValueObject'
 
-const validValues = fc.stringMatching(SECURE_HASH_PATTERN)
+const validValues = fc.stringMatching(HASH_REGEX)
 
-const invalidCases: string[] = [
+const invalidCases: Array<string> = [
   '',
   '   ',
-  '$2b$10$short',
-  '$2x$10$' + 'a'.repeat(53),
-  '$2b$99$' + 'a'.repeat(53),
-  '$2b$10$' + 'a'.repeat(54),
-  '$2b$10$' + '****'.repeat(13),
-  'a'.repeat(256),
+  'abc',
+  'a'.repeat(44),
+  'a'.repeat(45),
+  '**not-base64**',
+  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8FhVG0aUoUsvhj5kLVJk0r8O.3/0Fe',
 ]
 
 describe('VerificationTokenTokenHash', () => {

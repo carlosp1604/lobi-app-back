@@ -34,7 +34,7 @@ import { GenerateVerificationTokenApplicationError } from '~/src/modules/Auth/Ap
 import { EmailSenderServiceInterface } from '~/src/modules/Shared/Domain/EmailSenderServiceInterface'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
 import { DeviceLocationMother } from '~/src/test/mothers/DeviceLocationMother'
-import { BCryptHasherService } from '~/src/modules/Auth/Infrastructure/Services/BCryptHasherService'
+import { HmacHasherService } from '~/src/modules/Auth/Infrastructure/Services/HmacHasherService'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
 import { ClientMetadataResponseTestBuilder } from '~/src/test/modules/Auth/Application/ClientMetadata/ClientMetadataResponseTestBuilder'
@@ -122,7 +122,7 @@ describe('GenerateVerificationToken', () => {
   })
 
   const loggerService = new LoggerServiceMock()
-  const hasherService = new BCryptHasherService(env.SALT_ROUNDS)
+  const hasherService = new HmacHasherService(env.VERIFICATION_TOKEN_HASH_SECRET)
   const idGenerator = new NodeIdGeneratorService()
 
   const buildUseCase = () => {
