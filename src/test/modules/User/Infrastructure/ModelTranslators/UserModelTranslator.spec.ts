@@ -1,8 +1,7 @@
+import { UserDomainException } from '~/src/modules/User/Domain/UserDomainException'
 import { UserModelTranslator } from '~/src/modules/User/Infrastructure/ModelTranslators/UserModelTranslator'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
 import { UserRole } from '~/src/modules/User/Domain/ValueObject/UserRole'
 import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
-import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { UserUsernameMother } from '~/src/test/mothers/UserUsernameMother'
 import { UserNameMother } from '~/src/test/mothers/UserNameMother'
 import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
@@ -10,8 +9,6 @@ import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Ent
 import { User } from '~/src/modules/User/Domain/User'
 import { UserUsername } from '~/src/modules/User/Domain/ValueObject/UserUsername'
 import { UserName } from '~/src/modules/User/Domain/ValueObject/UserName'
-import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddress'
-import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainException'
 import { Identifier } from '~/src/modules/Shared/Domain/ValueObject/Identifier'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 
@@ -20,7 +17,6 @@ describe('UserModelTranslator', () => {
   const now = new Date(isoDate)
 
   const baseRaw = makeRawUser({
-    email_verified_at: now,
     created_at: now,
     updated_at: now,
     user_upload_id: IdentifierMother.valid().value,
@@ -30,17 +26,13 @@ describe('UserModelTranslator', () => {
   describe('toDomain', () => {
     const checkResult = (result: User, raw: UserRawModelWithRelations) => {
       expect(result.id).toBeInstanceOf(Identifier)
-      expect(result.email).toBeInstanceOf(EmailAddress)
       expect(result.username).toBeInstanceOf(UserUsername)
       expect(result.name).toBeInstanceOf(UserName)
-      expect(result.status).toBeInstanceOf(UserStatus)
       expect(result.role).toBeInstanceOf(UserRole)
 
       expect(result.id.value).toBe(raw.id)
-      expect(result.email.value).toBe(raw.email)
       expect(result.username.value).toBe(raw.username)
       expect(result.name.value).toBe(raw.name)
-      expect(result.status.value).toBe(raw.status)
       expect(result.role.value).toBe(raw.role)
 
       if (raw.user_upload_id === null) {
@@ -50,7 +42,6 @@ describe('UserModelTranslator', () => {
         expect(result.userUploadId?.value).toBe(raw.user_upload_id)
       }
 
-      expect(result.emailVerifiedAt).toEqual(raw.email_verified_at)
       expect(result.createdAt).toEqual(raw.created_at)
       expect(result.updatedAt).toEqual(raw.updated_at)
       expect(result.deletedAt).toEqual(raw.deleted_at)
@@ -77,10 +68,9 @@ describe('UserModelTranslator', () => {
     })
 
     it('should propagate errors from ValueObject', () => {
-      const invalidEmail = EmailAddressMother.invalid()
-      const rawInvalidEmail = { ...baseRaw, email: invalidEmail }
+      const rawInvalidUsername = { ...baseRaw, username: UserUsernameMother.invalid() }
 
-      expect(() => UserModelTranslator.toDomain(rawInvalidEmail)).toThrow(SharedDomainException.invalidEmailAddress(invalidEmail))
+      expect(() => UserModelTranslator.toDomain(rawInvalidUsername)).toThrow(UserDomainException.invalidUsername())
     })
 
     it('does not mutate the input raw model', () => {
@@ -97,10 +87,8 @@ describe('UserModelTranslator', () => {
 
     const checkResult = (result: UserRawModelWithRelations, domain: User) => {
       expect(result.id).toBe(domain.id.value)
-      expect(result.email).toBe(domain.email.value)
       expect(result.username).toBe(domain.username.value)
       expect(result.name).toBe(domain.name.value)
-      expect(result.status).toBe(domain.status.value)
       expect(result.role).toBe(domain.role.value)
 
       if (domain.userUploadId === null) {
@@ -110,7 +98,6 @@ describe('UserModelTranslator', () => {
         expect(result.user_upload_id).toBe(domain.userUploadId.value)
       }
 
-      expect(result.email_verified_at).toEqual(domain.emailVerifiedAt)
       expect(result.created_at).toEqual(domain.createdAt)
       expect(result.updated_at).toEqual(domain.updatedAt)
       expect(result.deleted_at).toEqual(domain.deletedAt)
@@ -119,15 +106,12 @@ describe('UserModelTranslator', () => {
     beforeEach(() => {
       userBuilder = new UserTestBuilder()
         .withId(IdentifierMother.valid())
-        .withEmail(EmailAddressMother.valid())
         .withUsername(UserUsernameMother.valid())
         .withName(UserNameMother.valid())
         .withRoleUser(UserRole.sportsman())
-        .withStatus(UserStatus.active())
         .withUploadId(IdentifierMother.valid())
         .withCreatedAt(now)
         .withUpdatedAt(now)
-        .withEmailVerifiedAt(now)
         .withDeletedAt(null)
     })
 
@@ -156,13 +140,10 @@ describe('UserModelTranslator', () => {
 
       const snapshot = {
         id: user.id,
-        email: user.email,
         username: user.username,
         name: user.name,
-        status: user.status,
         role: user.role,
         userUploadId: user.userUploadId,
-        emailVerifiedAt: user.emailVerifiedAt,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
         deletedAt: user.deletedAt,
@@ -171,13 +152,10 @@ describe('UserModelTranslator', () => {
       UserModelTranslator.toDatabase(user)
 
       expect(user.id.equals(snapshot.id)).toBe(true)
-      expect(user.email.equals(snapshot.email)).toBe(true)
       expect(user.username.equals(snapshot.username)).toBe(true)
       expect(user.name.equals(snapshot.name)).toBe(true)
-      expect(user.status.equals(snapshot.status)).toBe(true)
       expect(user.role.equals(snapshot.role)).toBe(true)
       expect(user.userUploadId?.equals(snapshot.userUploadId)).toBe(true)
-      expect(user.emailVerifiedAt).toEqual(snapshot.emailVerifiedAt)
       expect(user.createdAt).toEqual(snapshot.createdAt)
       expect(user.updatedAt).toEqual(snapshot.updatedAt)
       expect(user.deletedAt).toEqual(snapshot.deletedAt)

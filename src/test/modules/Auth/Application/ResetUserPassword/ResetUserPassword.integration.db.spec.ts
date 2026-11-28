@@ -2,12 +2,12 @@ import { mock, mockReset } from 'jest-mock-extended'
 import { UserPasswordMother } from '~/src/test/mothers/UserPasswordMother'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { VerificationTokenValueMother } from '~/src/test/mothers/VerificationTokenValueMother'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { UserCredentialDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserCredentialDatabaseHelper'
 import { VerificationTokenDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/VerificationTokenDatabaseHelper'
 import { DomainEventDatabaseHelper } from '~/src/test/modules/Shared/Infrastructure/DomainEventDatabaseHelper'
 import { VerificationTokenRawModel } from '~/src/modules/Auth/Infrastructure/Entities/verification-token.entity'
-import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 import { UserCredentialRawModel } from '~/src/modules/Auth/Infrastructure/Entities/user-credential.entity'
 import { ResetUserPasswordApplicationRequestDto } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPasswordApplicationRequestDto'
 import { QueryRunner } from 'typeorm'
@@ -26,16 +26,13 @@ import { PostgreSqlUserCredentialRepository } from '~/src/modules/Auth/Infrastru
 import { PostgreSqlUserSessionRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserSessionRepository'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
 import { makeRawSession } from '~/src/test/modules/Auth/Infrastructure/UserSessionRawTestMaker'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
 import { ResetUserPassword } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPassword'
 import { ClockServiceMock } from '~/src/test/utils/ClockServiceMock'
 import { makeRawVerificationToken } from '~/src/test/modules/Auth/Infrastructure/VerificationTokenRawTestMaker'
 import { VerificationTokenPurpose } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenPurpose'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
-import { UserUsernameMother } from '~/src/test/mothers/UserUsernameMother'
-import { UserNameMother } from '~/src/test/mothers/UserNameMother'
-import { UserRole } from '~/src/modules/User/Domain/ValueObject/UserRole'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { makeRawUserCredential } from '~/src/test/modules/Auth/Infrastructure/UserCredentialRawTestMaker'
 import { DomainEventAggregateType } from '~/src/modules/Shared/Domain/ValueObject/DomainEventAggregateType'
 import { DomainEventName } from '~/src/modules/Shared/Domain/ValueObject/DomainEventName'
@@ -51,14 +48,14 @@ describe('ResetUserPassword', () => {
   const email = EmailAddressMother.valid()
   const validTokenValue = VerificationTokenValueMother.valid()
 
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
   let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
   let verificationTokenDatabaseHelper: VerificationTokenDatabaseHelper
   let domainEventDatabaseHelper: DomainEventDatabaseHelper
   let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
   let existingRawToken: VerificationTokenRawModel
-  let existingRawUser: UserRawModelWithRelations
+  let existingRawUser: IdentityRawModel
   let existingRawCredential: UserCredentialRawModel
   let baseRequest: ResetUserPasswordApplicationRequestDto
 
@@ -81,7 +78,7 @@ describe('ResetUserPassword', () => {
 
     mockedResolver.resolve.mockReturnValue(runner.manager)
 
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
     userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(runner.manager)
     verificationTokenDatabaseHelper = new VerificationTokenDatabaseHelper(runner.manager)
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
@@ -99,12 +96,9 @@ describe('ResetUserPassword', () => {
       used_at: null,
     })
 
-    existingRawUser = makeRawUser({
+    existingRawUser = makeRawIdentity({
       email: email.value,
-      username: UserUsernameMother.random().value,
-      name: UserNameMother.random().value,
-      role: UserRole.sportsman().value,
-      status: UserStatus.active().value,
+      status: IdentityStatus.active().value,
     })
 
     existingRawCredential = makeRawUserCredential({
@@ -125,7 +119,7 @@ describe('ResetUserPassword', () => {
 
   const buildUseCase = () => {
     return new ResetUserPassword(
-      new PostgresqlUserRepository(mockedResolver),
+      new PostgreSqlIdentityRepository(mockedResolver),
       new PostgreSqlUserCredentialRepository(mockedResolver),
       new PostgreSqlUserSessionRepository(mockedResolver),
       new PostgreSqlVerificationTokenRepository(mockedResolver),
@@ -216,12 +210,9 @@ describe('ResetUserPassword', () => {
       const futureDate = new Date(now.getTime() + 24 * 3600 * 1000)
       const pastDate = new Date(now.getTime() - 3600 * 1000)
 
-      const otherRawUser = makeRawUser({
+      const otherRawUser = makeRawIdentity({
         email: EmailAddressMother.random().value,
-        username: UserUsernameMother.random().value,
-        name: UserNameMother.random().value,
-        role: UserRole.sportsman().value,
-        status: UserStatus.active().value,
+        status: IdentityStatus.active().value,
       })
       await userDatabaseHelper.save(otherRawUser)
 

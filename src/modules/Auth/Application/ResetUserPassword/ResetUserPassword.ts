@@ -6,7 +6,7 @@ import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServic
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
@@ -23,7 +23,7 @@ import {
 } from '~/src/modules/Auth/Application/ResetUserPassword/ResetUserPasswordApplicationError'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
 import { PasswordHash } from '~/src/modules/Auth/Domain/ValueObject/PasswordHash'
-import { User } from '~/src/modules/User/Domain/User'
+import { Identity } from '~/src/modules/Auth/Domain/Identity'
 
 type ValidatedResetPasswordInput = {
   email: EmailAddress
@@ -33,7 +33,7 @@ type ValidatedResetPasswordInput = {
 
 export class ResetUserPassword {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly userCredentialRepository: UserCredentialRepositoryInterface,
     private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly verificationTokenRepository: VerificationTokenRepositoryInterface,
@@ -101,7 +101,7 @@ export class ResetUserPassword {
 
     return this.unitOfWork.runInTransaction(async (context) => {
       // The user row is locked to serialize with login/refresh, so no new session can be created while the existing ones are revoked
-      const lockedUser = await this.userRepository.findByEmailWithLock(email.value, context)
+      const lockedUser = await this.identityRepository.findByEmailWithLock(email.value, context)
 
       if (!lockedUser || !lockedUser.isActive()) {
         this.loggerService.warn('Password reset rejected', {
@@ -227,8 +227,8 @@ export class ResetUserPassword {
     return success(lockedVerificationToken)
   }
 
-  private async findAndValidateUser(email: EmailAddress): Promise<Result<User, ResetUserPasswordApplicationError>> {
-    const user = await this.userRepository.findByEmail(email.value)
+  private async findAndValidateUser(email: EmailAddress): Promise<Result<Identity, ResetUserPasswordApplicationError>> {
+    const user = await this.identityRepository.findByEmail(email.value)
 
     if (!user) {
       this.loggerService.warn('Data anomaly detected', {
@@ -251,7 +251,7 @@ export class ResetUserPassword {
     return success(user)
   }
 
-  private logMissingCredential(user: User): void {
+  private logMissingCredential(user: Identity): void {
     this.loggerService.error('Inconsistent state', undefined, {
       userId: user.id.value,
       reason: 'Active user has no credentials',

@@ -1,2 +1,6 @@
 export const GET_USER_PROFILE_BY_USERNAME_INVALID_USERNAME = 'get-user-profile-by-username-invalid-username'
 export const GET_USER_PROFILE_BY_USERNAME_USER_NOT_FOUND = 'get-user-profile-by-username-user-not-found'
+export const GET_CURRENT_USER_USER_NOT_FOUND = 'get-current-user-user-not-found'
+export const CREATE_USER_PROFILE_INVALID_INPUT = 'create-user-profile-invalid-input'
+export const CREATE_USER_PROFILE_DUPLICATED_DATA = 'create-user-profile-duplicated-data'
+export const CREATE_USER_PROFILE_ALREADY_EXISTS = 'create-user-profile-already-exists'

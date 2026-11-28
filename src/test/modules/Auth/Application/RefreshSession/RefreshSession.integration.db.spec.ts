@@ -4,12 +4,12 @@ import { UserSessionRawWithRelationships } from '~/src/modules/Auth/Infrastructu
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { mock, mockReset } from 'jest-mock-extended'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { ConfigService } from '@nestjs/config'
 import { RefreshSession } from '~/src/modules/Auth/Application/RefreshSession/RefreshSession'
 import { TypeOrmUnitOfWork } from '~/src/modules/Shared/Infrastructure/TypeOrmUnitOfWork'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
 import { PostgreSqlUserSessionRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserSessionRepository'
 import { GenerateTokensApplicationService } from '~/src/modules/Auth/Application/TokenGenerator/GenerateTokensApplicationService'
 import { JWTokenGeneratorApplicationService } from '~/src/modules/Auth/Infrastructure/Services/JWTokenGeneratorApplicationService'
@@ -28,14 +28,14 @@ import { Result } from '~/src/modules/Shared/Domain/Result'
 import { RefreshSessionApplicationResponseDto } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationResponseDto'
 import { RefreshSessionApplicationError } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationError'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { env } from '~/src/modules/Shared/Infrastructure/env.loader'
 import { ClientMetadataResponseTestBuilder } from '~/src/test/modules/Auth/Application/ClientMetadata/ClientMetadataResponseTestBuilder'
 import { DeviceLocationMother } from '~/src/test/mothers/DeviceLocationMother'
 import { DeviceInfo } from '~/src/modules/Auth/Domain/ValueObject/DeviceInfo'
 import { UserIpHash } from '~/src/modules/Shared/Domain/ValueObject/UserIpHash'
 import { DeviceLocation } from '~/src/modules/Auth/Domain/ValueObject/DeviceLocation'
-import { UserRawModelWithRelations } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 
 describe('RefreshSession', () => {
   const now = new Date('2025-10-23T11:00:00Z')
@@ -48,7 +48,7 @@ describe('RefreshSession', () => {
   const userDeviceLocation = DeviceLocationMother.valid()
   const userIpHash = UserIpHashMother.random()
 
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
   let userSessionDatabaseHelper: UserSessionDatabaseHelper
 
   const mockedConfigService = mock<ConfigService>()
@@ -69,7 +69,7 @@ describe('RefreshSession', () => {
 
   let baseRequest: RefreshSessionApplicationRequestDto
   let currentSession: UserSessionRawWithRelationships
-  let rawUser: UserRawModelWithRelations
+  let rawUser: IdentityRawModel
   let refreshToken: string
   let hashedToken: string
 
@@ -80,16 +80,15 @@ describe('RefreshSession', () => {
     mockedConfigService.get.mockImplementation(createConfigServiceMockImplementation({ REFRESH_TTL_MS, ACCESS_TTL_MS }))
     mockedResolver.resolve.mockReturnValue(runner.manager)
 
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
     userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
 
     refreshToken = await jwtGenerator.generateSessionToken()
     hashedToken = await hasherService.hash(refreshToken)
 
-    rawUser = makeRawUser({
+    rawUser = makeRawIdentity({
       id: userId,
-      status: UserStatus.active().value,
-      deleted_at: null,
+      status: IdentityStatus.active().value,
     })
 
     currentSession = makeRawSession({
@@ -113,7 +112,7 @@ describe('RefreshSession', () => {
 
   const buildUseCase = () => {
     return new RefreshSession(
-      new PostgresqlUserRepository(mockedResolver),
+      new PostgreSqlIdentityRepository(mockedResolver),
       new PostgreSqlUserSessionRepository(mockedResolver),
       hasherService,
       new GenerateTokensApplicationService(
@@ -302,7 +301,7 @@ describe('RefreshSession', () => {
     })
 
     it('should return error when user is disabled', async () => {
-      await userDatabaseHelper.save({ ...rawUser, status: UserStatus.deactivated().value })
+      await userDatabaseHelper.save({ ...rawUser, status: IdentityStatus.deactivated().value })
       await userSessionDatabaseHelper.save(currentSession)
 
       const { result } = await runTestWithCount(baseRequest, { sessions: { before: 1, after: 1 } })

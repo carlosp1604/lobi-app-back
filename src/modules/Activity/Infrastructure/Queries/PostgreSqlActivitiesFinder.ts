@@ -168,7 +168,7 @@ export class PostgreSqlActivitiesFinder implements ActivitiesFinderInterface {
         ) as sport,
 
         CASE
-          WHEN h.id IS NOT NULL AND h.deleted_at IS NULL AND h.status = 'active'
+          WHEN h.id IS NOT NULL AND h.deleted_at IS NULL
           THEN json_build_object('id', h.id, 'name', h.name, 'username', h.username)
           ELSE NULL
         END as host,

@@ -33,17 +33,16 @@ export class PostgreSqlUserSecurityFinder implements UserSecurityFinderInterface
                 ORDER BY us.created_at DESC
               )
               FROM user_sessions us
-              WHERE us.user_id = u.id
+              WHERE us.user_id = i.id
                 AND us.expires_at > $2
                 AND us.revoked_at IS NULL
             ),
             '[]'::json
           ) AS sessions
-        FROM users u
-        INNER JOIN user_credentials uc ON u.id = uc.user_id
-        WHERE u.id = $1
-          AND u.status = 'active'
-          AND u.deleted_at IS NULL
+        FROM identities i
+        INNER JOIN user_credentials uc ON i.id = uc.user_id
+        WHERE i.id = $1
+          AND i.status = 'active'
         LIMIT 1;
       `,
       [userId.value, now],

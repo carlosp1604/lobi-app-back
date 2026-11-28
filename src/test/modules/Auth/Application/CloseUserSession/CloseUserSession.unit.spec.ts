@@ -3,13 +3,13 @@ import { mock, mockReset } from 'jest-mock-extended'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
 import { UserSessionTestBuilder } from '~/src/test/modules/Auth/Domain/UserSessionTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { UserSessionDomainException } from '~/src/modules/Auth/Domain/UserSessionDomainException'
 import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainException'
 import { StringFormatter } from '~/src/modules/Shared/Domain/StringFormatter'
@@ -24,7 +24,7 @@ import { CloseUserSessionApplicationError } from '~/src/modules/Auth/Application
 import { ClientMetadataResponseTestBuilder } from '~/src/test/modules/Auth/Application/ClientMetadata/ClientMetadataResponseTestBuilder'
 
 describe('CloseUserSession', () => {
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedSessionRepository = mock<UserSessionRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
   const mockedUnitOfWork = mock<UnitOfWork>()
@@ -42,7 +42,7 @@ describe('CloseUserSession', () => {
   const validCurrentSessionId = IdentifierMother.valid()
 
   let baseRequest: CloseUserSessionApplicationRequestDto
-  let userBuilder: UserTestBuilder
+  let userBuilder: IdentityTestBuilder
   let sessionBuilder: UserSessionTestBuilder
   let expectedUserSession: UserSession
 
@@ -78,7 +78,7 @@ describe('CloseUserSession', () => {
       clientMetadata: new ClientMetadataResponseTestBuilder().build(),
     }
 
-    userBuilder = new UserTestBuilder().withId(validUserId)
+    userBuilder = new IdentityTestBuilder().withId(validUserId)
 
     sessionBuilder = new UserSessionTestBuilder()
       .withId(validSessionId)
@@ -117,7 +117,7 @@ describe('CloseUserSession', () => {
       expect(mockedSessionRepository.save).toHaveBeenCalledTimes(1)
       expect(mockedDomainEventRepository.save).toHaveBeenCalledTimes(1)
 
-      expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(validUserId.value, fakeContext)
+      expect(mockedUserRepository.findByIdWithLock).toHaveBeenCalledWith(validUserId, fakeContext)
       expect(mockedSessionRepository.findById).toHaveBeenCalledWith(validSessionId, fakeContext)
 
       expect(expectedUserSession.revokedAt).toEqual(now)
@@ -235,7 +235,7 @@ describe('CloseUserSession', () => {
     it('should log warn and and return fail success when user is disabled', async () => {
       const useCase = buildUseCase()
 
-      const disabledUser = userBuilder.withStatus(UserStatus.deactivated()).build()
+      const disabledUser = userBuilder.withStatus(IdentityStatus.deactivated()).build()
       mockedUserRepository.findByIdWithLock.mockResolvedValue(disabledUser)
 
       const result = await useCase.execute(baseRequest)

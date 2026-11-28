@@ -2,7 +2,6 @@ import { EntitySchema } from 'typeorm'
 
 export interface ParticipantRawModel {
   id: string
-  status: string
   deleted_at: Date | null
 }
 
@@ -13,11 +12,6 @@ export const ParticipantEntity = new EntitySchema<ParticipantRawModel>({
     id: {
       type: 'uuid',
       primary: true,
-      nullable: false,
-    },
-    status: {
-      type: String,
-      length: 32,
       nullable: false,
     },
     deleted_at: {

@@ -1,13 +1,13 @@
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { RefreshSessionApplicationResponseDto } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationResponseDto'
 import { RefreshSessionApplicationRequestDto } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationRequestDto'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { success, fail, Result } from '~/src/modules/Shared/Domain/Result'
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { UserSession } from '~/src/modules/Auth/Domain/UserSession'
-import { User } from '~/src/modules/User/Domain/User'
+import { Identity } from '~/src/modules/Auth/Domain/Identity'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { GenerateTokensApplicationService } from '~/src/modules/Auth/Application/TokenGenerator/GenerateTokensApplicationService'
 import { RefreshSessionApplicationError } from '~/src/modules/Auth/Application/RefreshSession/RefreshSessionApplicationError'
@@ -15,11 +15,10 @@ import { UserSessionPolicyManagerApplicationService } from '~/src/modules/Auth/A
 import { UserSessionPolicyManagerApplicationError } from '~/src/modules/Auth/Application/UserSessionPolicyManager/UserSessionPolicyManagerApplicationError'
 import { Identifier } from '~/src/modules/Shared/Domain/ValueObject/Identifier'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { UserApplicationDtoTranslator } from '~/src/modules/Auth/Application/Translator/UserApplicationDtoTranslator'
 
 export class RefreshSession {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly hasherService: HasherServiceInterface,
     private readonly generateTokensService: GenerateTokensApplicationService,
@@ -76,7 +75,6 @@ export class RefreshSession {
         sessionId: session.id.value,
         accessTokenExpiresAt,
         refreshTokenExpiresAt,
-        userData: UserApplicationDtoTranslator.fromDomain(user),
       })
     })
   }
@@ -136,8 +134,8 @@ export class RefreshSession {
   private async findAndValidateUser(
     userSession: UserSession,
     context: TxContext,
-  ): Promise<Result<User, RefreshSessionApplicationError>> {
-    const user = await this.userRepository.findByIdWithLock(userSession.userId.value, context)
+  ): Promise<Result<Identity, RefreshSessionApplicationError>> {
+    const user = await this.identityRepository.findByIdWithLock(userSession.userId, context)
 
     if (!user) {
       this.loggerService.error('Inconsistent state', undefined, {

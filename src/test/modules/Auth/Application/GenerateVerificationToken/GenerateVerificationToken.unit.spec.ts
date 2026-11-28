@@ -19,10 +19,10 @@ import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMot
 import { VerificationTokenTokenHashMother } from '~/src/test/mothers/VerificationTokenTokenHashMother'
 import { VerificationToken } from '~/src/modules/Auth/Domain/VerificationToken'
 import { GenerateVerificationTokenApplicationError } from '~/src/modules/Auth/Application/GenerateVerificationToken/GenerateVerificationTokenApplicationError'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddress'
 import { VerificationTokenValue } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenValue'
@@ -48,7 +48,7 @@ describe('GenerateVerificationToken', () => {
   const verificationTokenId = IdentifierMother.valid()
 
   const mockedVerificationTokenRepository = mock<VerificationTokenRepositoryInterface>()
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
   const mockedEmailSenderService = mock<EmailSenderServiceInterface>()
   const mockedUnitOfWork = mock<UnitOfWork>()
@@ -60,7 +60,7 @@ describe('GenerateVerificationToken', () => {
   const mockedIdGeneratorService = mock<IdGeneratorServiceInterface>()
   const mockedDomainEventFactory = mock<AuthDomainEventFactory>()
 
-  let userTestBuilder: UserTestBuilder
+  let userTestBuilder: IdentityTestBuilder
   let verificationTokenTestBuilder: VerificationTokenTestBuilder
   let requestBase: GenerateVerificationTokenApplicationRequestDto
   let emailVerificationRequestEvent: DomainEvent
@@ -116,7 +116,7 @@ describe('GenerateVerificationToken', () => {
     mockedEmailSenderService.sendWithTemplate.mockResolvedValue(undefined)
     mockedDomainEventFactory.createEmailVerificationRequestEvent.mockReturnValue(emailVerificationRequestEvent)
 
-    userTestBuilder = new UserTestBuilder().withEmail(userEmail).withDeletedAt(null).withStatus(UserStatus.active())
+    userTestBuilder = new IdentityTestBuilder().withEmail(userEmail).withStatus(IdentityStatus.active())
 
     verificationTokenTestBuilder = new VerificationTokenTestBuilder()
       .withId(verificationTokenId)
@@ -402,7 +402,7 @@ describe('GenerateVerificationToken', () => {
       })
 
       it('should return success when user is not active', async () => {
-        const inactiveUser = userTestBuilder.withStatus(UserStatus.deactivated()).build()
+        const inactiveUser = userTestBuilder.withStatus(IdentityStatus.deactivated()).build()
         mockedUserRepository.findByEmail.mockResolvedValue(inactiveUser)
 
         const result = await testCaseAndGetResult('User is disabled')

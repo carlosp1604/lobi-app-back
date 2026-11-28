@@ -59,10 +59,10 @@ export class CreateUserCredentialsTable1758044416478 implements MigrationInterfa
       'user_credentials',
       new TableForeignKey({
         columnNames: ['user_id'],
-        referencedTableName: 'users',
+        referencedTableName: 'identities',
         referencedColumnNames: ['id'],
         onDelete: 'CASCADE',
-        name: 'foreign_key_user_credentials_user',
+        name: 'foreign_key_user_credentials_identity',
       }),
     )
 
@@ -76,7 +76,7 @@ export class CreateUserCredentialsTable1758044416478 implements MigrationInterfa
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.dropForeignKey('user_credentials', 'foreign_key_user_credentials_user')
+    await queryRunner.dropForeignKey('user_credentials', 'foreign_key_user_credentials_identity')
     await queryRunner.dropCheckConstraint('user_credentials', 'check_user_credentials_failed_attempts_non_negative')
     await queryRunner.dropTable('user_credentials', true)
   }

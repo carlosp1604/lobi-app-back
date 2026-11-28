@@ -1,15 +1,9 @@
-import { User } from '~/src/modules/User/Domain/User'
-import { UserName } from '~/src/modules/User/Domain/ValueObject/UserName'
-import { UserRole } from '~/src/modules/User/Domain/ValueObject/UserRole'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddress'
-import { OwnerProfile } from '~/src/modules/User/Domain/Profile/OwnerProfile'
 import { PasswordHash } from '~/src/modules/Auth/Domain/ValueObject/PasswordHash'
 import { UserPassword } from '~/src/modules/Auth/Domain/ValueObject/UserPassword'
-import { UserUsername } from '~/src/modules/User/Domain/ValueObject/UserUsername'
 import { UserCredential } from '~/src/modules/Auth/Domain/UserCredential'
-import { SportsmanProfile } from '~/src/modules/User/Domain/Profile/SportsmanProfile'
 import { VerificationToken } from '~/src/modules/Auth/Domain/VerificationToken'
 import { VerifyTokenService } from '~/src/modules/Auth/Domain/VerifyTokenService'
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
@@ -17,33 +11,32 @@ import { Result, success, fail } from '~/src/modules/Shared/Domain/Result'
 import { HasherServiceInterface } from '~/src/modules/Auth/Domain/HasherServiceInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
 import { VerificationTokenValue } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenValue'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { Identity } from '~/src/modules/Auth/Domain/Identity'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { VerificationTokenPurpose } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenPurpose'
-import { ProfileRepositoryInterface } from '~/src/modules/User/Domain/Profile/ProfileRepositoryInterface'
 import { IdGeneratorServiceInterface } from '~/src/modules/Shared/Domain/IdGeneratorServiceInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
-import { CreateUserApplicationRequestDto } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationRequestDto'
+import { RegisterIdentityApplicationRequestDto } from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationRequestDto'
 import { VerificationTokenDomainException } from '~/src/modules/Auth/Domain/VerificationTokenDomainException'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
 import { VerificationTokenRepositoryInterface } from '~/src/modules/Auth/Domain/VerificationTokenRepositoryInterface'
-import { CreateUserApplicationError, CreateUserError } from '~/src/modules/Auth/Application/CreateUser/CreateUserApplicationError'
+import {
+  RegisterIdentityApplicationError,
+  RegisterIdentityError,
+} from '~/src/modules/Auth/Application/RegisterIdentity/RegisterIdentityApplicationError'
 import { Identifier } from '~/src/modules/Shared/Domain/ValueObject/Identifier'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
 
-type ValidatedCreateUserInput = {
+type ValidatedRegisterIdentityInput = {
   email: EmailAddress
   tokenValue: VerificationTokenValue
-  username: UserUsername
-  name: UserName
   password: UserPassword
-  userRole: UserRole
 }
 
-export class CreateUser {
+export class RegisterIdentity {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly credentialRepository: UserCredentialRepositoryInterface,
-    private readonly profileRepository: ProfileRepositoryInterface,
     private readonly verificationTokenRepository: VerificationTokenRepositoryInterface,
     private readonly domainEventRepository: DomainEventRepositoryInterface,
     private readonly verifyTokenService: VerifyTokenService,
@@ -55,7 +48,7 @@ export class CreateUser {
     private readonly authDomainEventFactory: AuthDomainEventFactory,
   ) {}
 
-  public async execute(request: CreateUserApplicationRequestDto): Promise<Result<void, CreateUserApplicationError>> {
+  public async execute(request: RegisterIdentityApplicationRequestDto): Promise<Result<void, RegisterIdentityApplicationError>> {
     const now = this.clockService.now()
 
     const inputValidationResult = this.validateInput(request)
@@ -63,7 +56,7 @@ export class CreateUser {
       return inputValidationResult
     }
 
-    const { email, password, username, name, userRole, tokenValue } = inputValidationResult.value
+    const { email, password, tokenValue } = inputValidationResult.value
 
     const { deviceInfo, userIpHash, deviceLocation } = request.clientMetadata
 
@@ -88,63 +81,36 @@ export class CreateUser {
 
       const lockedVerificationToken = lockTokenResult.value
 
-      const emailExists = await this.userRepository.checkEmailExists(email, context)
-      const usernameExists = await this.userRepository.checkUsernameExists(username, context)
+      // The token row lock serializes concurrent signups for the same email, so this check cannot race
+      const emailExists = await this.identityRepository.checkEmailExists(email, context)
 
-      if (emailExists || usernameExists) {
+      if (emailExists) {
         this.loggerService.warn('Signup rejected', {
           email: email.value,
-          username: username.value,
-          reason: 'User is already registered',
-          emailExists,
-          usernameExists,
+          reason: 'Identity is already registered',
         })
 
-        const errors: Array<CreateUserError> = []
-
-        if (emailExists) {
-          errors.push(CreateUserError.conflictError('email'))
-        }
-        if (usernameExists) {
-          errors.push(CreateUserError.conflictError('username'))
-        }
-
-        return fail(CreateUserApplicationError.duplicatedData(errors))
+        return fail(RegisterIdentityApplicationError.duplicatedData([RegisterIdentityError.conflictError('email')]))
       }
 
       lockedVerificationToken.markAsUsed(now, email, VerificationTokenPurpose.createAccount())
 
-      const userId = Identifier.create(this.idGeneratorService.generateId())
-      const user = User.create(userId, email, username, name, userRole, now)
+      const identityId = Identifier.create(this.idGeneratorService.generateId())
+      const identity = Identity.create(identityId, email, now)
 
-      const userCredential = UserCredential.create(userId, passwordHash, now)
-
-      const sportsmanProfileId = Identifier.create(this.idGeneratorService.generateId())
-      const sportsmanProfile = SportsmanProfile.create(sportsmanProfileId, userId, now)
-
-      let ownerProfile: OwnerProfile | null = null
-      if (userRole.equals(UserRole.owner())) {
-        const ownerProfileId = Identifier.create(this.idGeneratorService.generateId())
-        ownerProfile = OwnerProfile.create(ownerProfileId, userId, now)
-      }
+      const userCredential = UserCredential.create(identityId, passwordHash, now)
 
       const domainEvent = this.authDomainEventFactory.createSuccessfulSignupEvent(
-        user.id,
-        user.email,
+        identity.id,
+        identity.email,
         deviceLocation,
         deviceInfo,
         userIpHash,
         now,
       )
 
-      await this.userRepository.save(user, context)
+      await this.identityRepository.save(identity, context)
       await this.credentialRepository.save(userCredential, context)
-      await this.profileRepository.saveSportsmanProfile(sportsmanProfile, context)
-
-      if (ownerProfile) {
-        await this.profileRepository.saveOwnerProfile(ownerProfile, context)
-      }
-
       await this.verificationTokenRepository.update(lockedVerificationToken, context)
       await this.domainEventRepository.save(domainEvent, context)
 
@@ -159,11 +125,11 @@ export class CreateUser {
     email: EmailAddress,
     tokenValue: VerificationTokenValue,
     now: Date,
-  ): Promise<Result<VerificationToken, CreateUserApplicationError>> {
+  ): Promise<Result<VerificationToken, RegisterIdentityApplicationError>> {
     const verificationToken = await this.verificationTokenRepository.findByEmail(email.value)
 
     if (!verificationToken) {
-      return fail(CreateUserApplicationError.tokenNotFound())
+      return fail(RegisterIdentityApplicationError.tokenNotFound())
     }
 
     const createAccountVerificationTokenPurpose = VerificationTokenPurpose.createAccount()
@@ -182,7 +148,7 @@ export class CreateUser {
         purpose: createAccountVerificationTokenPurpose.value,
       })
 
-      return fail(CreateUserApplicationError.invalidToken())
+      return fail(RegisterIdentityApplicationError.invalidToken())
     }
 
     return success(verificationToken)
@@ -197,7 +163,7 @@ export class CreateUser {
     email: EmailAddress,
     now: Date,
     context: TxContext,
-  ): Promise<Result<VerificationToken, CreateUserApplicationError>> {
+  ): Promise<Result<VerificationToken, RegisterIdentityApplicationError>> {
     const lockedVerificationToken = await this.verificationTokenRepository.findByEmailWithLock(email.value, context)
 
     if (!lockedVerificationToken || !lockedVerificationToken.id.equals(verifiedToken.id)) {
@@ -207,7 +173,7 @@ export class CreateUser {
         reason: 'Verification token was replaced while the request was being processed',
       })
 
-      return fail(CreateUserApplicationError.invalidToken())
+      return fail(RegisterIdentityApplicationError.invalidToken())
     }
 
     const validateTokenResult = lockedVerificationToken.validate(now, email, VerificationTokenPurpose.createAccount())
@@ -219,58 +185,35 @@ export class CreateUser {
     return success(lockedVerificationToken)
   }
 
-  private validateInput(request: CreateUserApplicationRequestDto): Result<ValidatedCreateUserInput, CreateUserApplicationError> {
-    const inputErrors: CreateUserError[] = []
+  private validateInput(
+    request: RegisterIdentityApplicationRequestDto,
+  ): Result<ValidatedRegisterIdentityInput, RegisterIdentityApplicationError> {
+    const inputErrors: RegisterIdentityError[] = []
 
     const emailResult = EmailAddress.safeCreate(request.email)
 
     if (!emailResult.success) {
-      inputErrors.push(CreateUserError.validationError('email', emailResult.error.message))
+      inputErrors.push(RegisterIdentityError.validationError('email', emailResult.error.message))
     }
 
     const tokenResult = VerificationTokenValue.safeCreate(request.token)
     if (!tokenResult.success) {
-      inputErrors.push(CreateUserError.validationError('token', tokenResult.error.message))
-    }
-
-    const usernameResult = UserUsername.safeCreate(request.username)
-    if (!usernameResult.success) {
-      inputErrors.push(CreateUserError.validationError('username', usernameResult.error.message))
-    }
-
-    const nameResult = UserName.safeCreate(request.name)
-    if (!nameResult.success) {
-      inputErrors.push(CreateUserError.validationError('name', nameResult.error.message))
+      inputErrors.push(RegisterIdentityError.validationError('token', tokenResult.error.message))
     }
 
     const passwordResult = UserPassword.safeCreate(request.password)
     if (!passwordResult.success) {
-      inputErrors.push(CreateUserError.validationError('password', passwordResult.error.message))
+      inputErrors.push(RegisterIdentityError.validationError('password', passwordResult.error.message))
     }
 
-    const roleResult = UserRole.safeCreateSelfAssignable(request.requestedRole)
-    if (!roleResult.success) {
-      inputErrors.push(CreateUserError.validationError('requestedRole', roleResult.error.message))
-    }
-
-    if (
-      !emailResult.success ||
-      !tokenResult.success ||
-      !usernameResult.success ||
-      !nameResult.success ||
-      !passwordResult.success ||
-      !roleResult.success
-    ) {
-      return fail(CreateUserApplicationError.invalidInput(inputErrors))
+    if (!emailResult.success || !tokenResult.success || !passwordResult.success) {
+      return fail(RegisterIdentityApplicationError.invalidInput(inputErrors))
     }
 
     return success({
       email: emailResult.value,
       tokenValue: tokenResult.value,
-      username: usernameResult.value,
-      name: nameResult.value,
       password: passwordResult.value,
-      userRole: roleResult.value,
     })
   }
 
@@ -278,7 +221,7 @@ export class CreateUser {
     exception: VerificationTokenDomainException,
     verificationToken: VerificationToken,
     requestEmail: EmailAddress,
-  ): Result<never, CreateUserApplicationError> {
+  ): Result<never, RegisterIdentityApplicationError> {
     const tokenState = {
       verificationTokenId: verificationToken.id.value,
       email: verificationToken.email.value,
@@ -297,7 +240,7 @@ export class CreateUser {
           ...tokenState,
           reason: 'Token has already expired',
         })
-        return fail(CreateUserApplicationError.tokenExpired(domainMessage))
+        return fail(RegisterIdentityApplicationError.tokenExpired(domainMessage))
       }
 
       case VerificationTokenDomainException.verificationTokenAlreadyUsedId: {
@@ -305,7 +248,7 @@ export class CreateUser {
           ...tokenState,
           reason: 'Token was already used',
         })
-        return fail(CreateUserApplicationError.tokenAlreadyUsed(domainMessage))
+        return fail(RegisterIdentityApplicationError.tokenAlreadyUsed(domainMessage))
       }
 
       case VerificationTokenDomainException.verificationTokenCannotBeUsedByUserId: {
@@ -314,7 +257,7 @@ export class CreateUser {
           reason: 'Token belongs to a different email address',
           requestEmail: requestEmail.value,
         })
-        return fail(CreateUserApplicationError.tokenInvalidOwner(domainMessage))
+        return fail(RegisterIdentityApplicationError.tokenInvalidOwner(domainMessage))
       }
 
       case VerificationTokenDomainException.verificationTokenCannotBeUsedForPurposeId: {
@@ -322,7 +265,7 @@ export class CreateUser {
           ...tokenState,
           reason: 'Token was not generated for signup',
         })
-        return fail(CreateUserApplicationError.tokenPurposeMismatch(domainMessage))
+        return fail(RegisterIdentityApplicationError.tokenPurposeMismatch(domainMessage))
       }
 
       default:

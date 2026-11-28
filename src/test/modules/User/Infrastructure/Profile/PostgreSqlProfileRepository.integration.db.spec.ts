@@ -3,7 +3,6 @@ import { TypeOrmTxContext } from '~/src/modules/Shared/Infrastructure/TypeOrmUni
 import { QueryRunner } from 'typeorm'
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
-import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
 import { OwnerProfileTestBuilder } from '~/src/test/modules/User/Domain/Profile/OwnerProfileTestBuilder'
 import { SportsmanProfileTestBuilder } from '~/src/test/modules/User/Domain/Profile/SportsmanProfileTestBuilder'
@@ -18,7 +17,6 @@ import { makeRawSportsmanProfile } from '~/src/test/modules/User/Infrastructure/
 describe('PostgreSqlProfileRepository', () => {
   const userId = IdentifierMother.valid()
   const profileId = IdentifierMother.valid()
-  const userEmail = EmailAddressMother.valid()
   const now = new Date('2026-02-16T13:25:00Z')
 
   describe('saveOwnerProfile', () => {
@@ -43,7 +41,7 @@ describe('PostgreSqlProfileRepository', () => {
 
       ownerProfileTestBuilder = new OwnerProfileTestBuilder().withId(profileId).withUserId(userId).withCreatedAt(now).withUpdatedAt(now)
 
-      const rawUser = makeRawUser({ id: userId.value, email: userEmail.value })
+      const rawUser = makeRawUser({ id: userId.value })
       await userDatabaseHelper.save(rawUser)
     })
 
@@ -115,7 +113,7 @@ describe('PostgreSqlProfileRepository', () => {
         .withCreatedAt(now)
         .withUpdatedAt(now)
 
-      const rawUser = makeRawUser({ id: userId.value, email: userEmail.value })
+      const rawUser = makeRawUser({ id: userId.value })
       await userDatabaseHelper.save(rawUser)
     })
 

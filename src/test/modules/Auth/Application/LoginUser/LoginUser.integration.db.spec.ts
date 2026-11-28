@@ -3,7 +3,7 @@ import { QueryRunner } from 'typeorm'
 import { withTransaction } from '~/src/test/utils/withTransaction'
 import { mock, mockReset } from 'jest-mock-extended'
 import { TypeOrmManagerResolver } from '~/src/modules/Shared/Infrastructure/TypeOrmManagerResolver'
-import { PostgresqlUserRepository } from '~/src/modules/User/Infrastructure/PostgreSqlUserRepository'
+import { PostgreSqlIdentityRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlIdentityRepository'
 import { PostgreSqlUserCredentialRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserCredentialRepository'
 import { PostgreSqlUserSessionRepository } from '~/src/modules/Auth/Infrastructure/PostgreSqlUserSessionRepository'
 import { PostgreSqlDomainEventRepository } from '~/src/modules/Shared/Infrastructure/PostgreSqlDomainEventRepository'
@@ -13,10 +13,10 @@ import { MaxSessionsPolicy } from '~/src/modules/Auth/Application/Policies/MaxUs
 import { TypeOrmUnitOfWork } from '~/src/modules/Shared/Infrastructure/TypeOrmUnitOfWork'
 import { NodeIdGeneratorService } from '~/src/modules/Shared/Infrastructure/Services/NodeIdGeneratorService'
 import { LoggerServiceMock } from '~/src/test/utils/LoggerServiceMock'
-import { makeRawUser } from '~/src/test/modules/User/Infrastructure/UserRawTestMaker'
+import { makeRawIdentity } from '~/src/test/modules/Auth/Infrastructure/IdentityRawTestMaker'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { makeRawUserCredential } from '~/src/test/modules/Auth/Infrastructure/UserCredentialRawTestMaker'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { DeviceInfoMother } from '~/src/test/mothers/DeviceInfoMother'
 import { DomainEventName } from '~/src/modules/Shared/Domain/ValueObject/DomainEventName'
 import { ClockServiceMock } from '~/src/test/utils/ClockServiceMock'
@@ -35,7 +35,7 @@ import { UserIpHashMother } from '~/src/test/mothers/Domain/Shared/UserIpHashMot
 import { DomainEventDatabaseHelper } from '~/src/test/modules/Shared/Infrastructure/DomainEventDatabaseHelper'
 import { DomainEventAggregateType } from '~/src/modules/Shared/Domain/ValueObject/DomainEventAggregateType'
 import { createConfigServiceMockImplementation } from '~/src/test/utils/ConfigServiceMock'
-import { UserDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserDatabaseHelper'
+import { IdentityDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/IdentityDatabaseHelper'
 import { UserCredentialDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserCredentialDatabaseHelper'
 import { UserSessionDatabaseHelper } from '~/src/test/modules/Auth/Infrastructure/UserSessionDatabaseHelper'
 import { env } from '~/src/modules/Shared/Infrastructure/env.loader'
@@ -59,7 +59,7 @@ describe('LoginUser', () => {
   const userIpHash = UserIpHashMother.random()
   const userDomainAggregateType = DomainEventAggregateType.user().value
 
-  let userDatabaseHelper: UserDatabaseHelper
+  let userDatabaseHelper: IdentityDatabaseHelper
   let userCredentialDatabaseHelper: UserCredentialDatabaseHelper
   let userSessionDatabaseHelper: UserSessionDatabaseHelper
   let domainEventDatabaseHelper: DomainEventDatabaseHelper
@@ -85,15 +85,15 @@ describe('LoginUser', () => {
 
     mockedResolver.resolve.mockReturnValue(runner.manager)
 
-    userDatabaseHelper = new UserDatabaseHelper(runner.manager)
+    userDatabaseHelper = new IdentityDatabaseHelper(runner.manager)
     userCredentialDatabaseHelper = new UserCredentialDatabaseHelper(runner.manager)
     userSessionDatabaseHelper = new UserSessionDatabaseHelper(runner.manager)
     domainEventDatabaseHelper = new DomainEventDatabaseHelper(runner.manager)
 
-    const rawUser = makeRawUser({
+    const rawUser = makeRawIdentity({
       id: userId,
       email: userEmail,
-      status: UserStatus.active().value,
+      status: IdentityStatus.active().value,
     })
     await userDatabaseHelper.save(rawUser)
 
@@ -128,7 +128,7 @@ describe('LoginUser', () => {
 
   const buildUseCase = () => {
     return new LoginUser(
-      new PostgresqlUserRepository(mockedResolver),
+      new PostgreSqlIdentityRepository(mockedResolver),
       new PostgreSqlUserCredentialRepository(mockedResolver),
       new PostgreSqlUserSessionRepository(mockedResolver),
       new PostgreSqlDomainEventRepository(mockedResolver),
@@ -345,7 +345,7 @@ describe('LoginUser', () => {
       })
 
       it('should return error when user is not active', async () => {
-        await userDatabaseHelper.update(userId, { status: UserStatus.deactivated().value })
+        await userDatabaseHelper.update(userId, { status: IdentityStatus.deactivated().value })
 
         const result = await runTestWithCount(baseRequest, {
           sessions: { before: 0, after: 0 },

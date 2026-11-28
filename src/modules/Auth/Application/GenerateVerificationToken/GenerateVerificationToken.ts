@@ -15,7 +15,7 @@ import { VerificationTokenTokenHash } from '~/src/modules/Auth/Domain/ValueObjec
 import { EmailSenderServiceInterface } from '~/src/modules/Shared/Domain/EmailSenderServiceInterface'
 import { GenerateVerificationTokenApplicationError } from '~/src/modules/Auth/Application/GenerateVerificationToken/GenerateVerificationTokenApplicationError'
 import { TemplateAlias, VerificationEmailContext } from '~/src/modules/Shared/Domain/EmailTemplates'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
 import { EmailAddress } from '~/src/modules/Shared/Domain/ValueObject/EmailAddress'
 import { VerificationTokenValue } from '~/src/modules/Auth/Domain/ValueObject/VerificationTokenValue'
@@ -27,7 +27,7 @@ export class GenerateVerificationToken {
 
   constructor(
     private readonly verificationTokenRepository: VerificationTokenRepositoryInterface,
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly domainEventRepository: DomainEventRepositoryInterface,
     private readonly emailSenderService: EmailSenderServiceInterface,
     private readonly unitOfWork: UnitOfWork,
@@ -64,7 +64,7 @@ export class GenerateVerificationToken {
     const email = emailValidationResult.value
     const verificationTokenPurpose = purposeValidationResult.value
 
-    const user = await this.userRepository.findByEmail(email.value)
+    const user = await this.identityRepository.findByEmail(email.value)
 
     if (verificationTokenPurpose.equals(VerificationTokenPurpose.createAccount())) {
       if (user) {

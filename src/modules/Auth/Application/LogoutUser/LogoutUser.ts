@@ -4,14 +4,14 @@ import { StringFormatter } from '~/src/modules/Shared/Domain/StringFormatter'
 import { Result, success, fail } from '~/src/modules/Shared/Domain/Result'
 import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceInterface'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { LogoutUserApplicationError } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationError'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { LogoutUserApplicationRequestDto } from '~/src/modules/Auth/Application/LogoutUser/LogoutUserApplicationRequestDto'
 
 export class LogoutUser {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly clockService: ClockServiceInterface,
     private readonly unitOfWork: UnitOfWork,
@@ -29,7 +29,7 @@ export class LogoutUser {
     const { userId, sessionId } = inputValidationResult.value
 
     return this.unitOfWork.runInTransaction(async (context) => {
-      const user = await this.userRepository.findByIdWithLock(userId.value, context)
+      const user = await this.identityRepository.findByIdWithLock(userId, context)
 
       if (!user) {
         this.loggerService.warn('Inconsistent state', {

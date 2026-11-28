@@ -1,6 +1,6 @@
 /* eslint @typescript-eslint/unbound-method: 0 */
 import { mock, mockReset } from 'jest-mock-extended'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserCredentialRepositoryInterface } from '~/src/modules/Auth/Domain/UserCredentialRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
@@ -8,12 +8,12 @@ import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceI
 import { UnitOfWork } from '~/src/modules/Shared/Application/UnitOfWork'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
 import { LoginUser } from '~/src/modules/Auth/Application/LoginUser/LoginUser'
-import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
+import { IdentityTestBuilder } from '~/src/test/modules/Auth/Domain/IdentityTestBuilder'
 import { EmailAddressMother } from '~/src/test/mothers/Domain/Shared/EmailAddressMother'
 import { IdentifierMother } from '~/src/test/mothers/Domain/Shared/IdentifierMother'
 import { PasswordHashMother } from '~/src/test/mothers/PasswordHashMother'
 import { UserIpHashMother } from '~/src/test/mothers/Domain/Shared/UserIpHashMother'
-import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
+import { IdentityStatus } from '~/src/modules/Auth/Domain/ValueObject/IdentityStatus'
 import { TxContext } from '~/src/modules/Shared/Application/TxContext'
 import { LoginUserApplicationError } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationError'
 import { LoginUserApplicationRequestDto } from '~/src/modules/Auth/Application/LoginUser/LoginUserApplicationRequestDto'
@@ -39,7 +39,7 @@ import { UserCredentialDomainException } from '~/src/modules/Auth/Domain/UserCre
 import { SharedDomainException } from '~/src/modules/Shared/Domain/SharedDomainException'
 
 describe('LoginUser', () => {
-  const mockedUserRepository = mock<UserRepositoryInterface>()
+  const mockedUserRepository = mock<IdentityRepositoryInterface>()
   const mockedCredentialsRepository = mock<UserCredentialRepositoryInterface>()
   const mockedSessionsRepository = mock<UserSessionRepositoryInterface>()
   const mockedDomainEventRepository = mock<DomainEventRepositoryInterface>()
@@ -76,7 +76,7 @@ describe('LoginUser', () => {
 
   let request: LoginUserApplicationRequestDto
 
-  let userTestBuilder: UserTestBuilder
+  let userTestBuilder: IdentityTestBuilder
   let userSessionTestBuilder: UserSessionTestBuilder
 
   const buildGenerateTokensResponse = (session: UserSession) => {
@@ -128,11 +128,7 @@ describe('LoginUser', () => {
       .withId(expectedSessionId)
       .withDeviceLocation(validDeviceLocation)
 
-    userTestBuilder = new UserTestBuilder()
-      .withId(validUserId)
-      .withEmail(validEmail)
-      .withStatus(UserStatus.active())
-      .withDeletedAt(null)
+    userTestBuilder = new IdentityTestBuilder().withId(validUserId).withEmail(validEmail).withStatus(IdentityStatus.active())
 
     const expectedSession = userSessionTestBuilder.build()
     const expectedUser = userTestBuilder.build()
@@ -212,10 +208,6 @@ describe('LoginUser', () => {
           accessTokenExpiresAt: expectedAccessExpiresAt,
           sessionId: expectedSessionId.value,
           refreshTokenExpiresAt: expectedRefreshExpiresAt,
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          userData: expect.objectContaining({
-            id: validUserId.value,
-          }),
         },
       })
     }
@@ -304,7 +296,7 @@ describe('LoginUser', () => {
       })
 
       it('should return error when user is disabled', async () => {
-        const deletedUser = userTestBuilder.withStatus(UserStatus.deactivated()).withDeletedAt(now).build()
+        const deletedUser = userTestBuilder.withStatus(IdentityStatus.deactivated()).build()
 
         mockedUserRepository.findByEmailWithLock.mockResolvedValueOnce(deletedUser)
 

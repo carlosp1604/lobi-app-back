@@ -5,7 +5,7 @@ import { ClockServiceInterface } from '~/src/modules/Shared/Domain/ClockServiceI
 import { Result, success, fail } from '~/src/modules/Shared/Domain/Result'
 import { AuthDomainEventFactory } from '~/src/modules/Auth/Domain/AuthDomainEventFactory'
 import { LoggerServiceInterface } from '~/src/modules/Shared/Domain/LoggerServiceInterface'
-import { UserRepositoryInterface } from '~/src/modules/User/Domain/UserRepositoryInterface'
+import { IdentityRepositoryInterface } from '~/src/modules/Auth/Domain/IdentityRepositoryInterface'
 import { UserSessionRepositoryInterface } from '~/src/modules/Auth/Domain/UserSessionRepositoryInterface'
 import { DomainEventRepositoryInterface } from '~/src/modules/Shared/Domain/DomainEventRepositoryInterface'
 import { CloseUserSessionApplicationError } from '~/src/modules/Auth/Application/CloseUserSession/CloseUserSessionApplicationError'
@@ -19,7 +19,7 @@ interface CloseUserSessionValidatedInput {
 
 export class CloseUserSession {
   constructor(
-    private readonly userRepository: UserRepositoryInterface,
+    private readonly identityRepository: IdentityRepositoryInterface,
     private readonly sessionRepository: UserSessionRepositoryInterface,
     private readonly domainEventRepository: DomainEventRepositoryInterface,
     private readonly clockService: ClockServiceInterface,
@@ -42,7 +42,7 @@ export class CloseUserSession {
     const { deviceInfo, userIpHash, deviceLocation } = request.clientMetadata
 
     return this.unitOfWork.runInTransaction(async (context) => {
-      const user = await this.userRepository.findByIdWithLock(userId.value, context)
+      const user = await this.identityRepository.findByIdWithLock(userId, context)
 
       if (!user) {
         this.loggerService.warn('Inconsistent state', {

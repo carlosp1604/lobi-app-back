@@ -6,9 +6,10 @@ export class UserDomainException extends DomainException {
 
   public static invalidUsernameId = 'user_domain_invalid_user_username'
   public static invalidUserNameId = 'user_domain_invalid_user_user_name'
-  public static invalidUserStatusId = 'user_domain_invalid_user_status'
   public static invalidUserRoleId = 'user_domain_invalid_user_role'
   public static userRoleNotSelfAssignableId = 'user_domain_user_role_not_self_assignable'
+  public static usernameAlreadyTakenId = 'user_domain_username_already_taken'
+  public static userAlreadyExistsId = 'user_domain_user_already_exists'
 
   private constructor(message: string, id: string) {
     super(message, id, UserDomainException.name)
@@ -37,10 +38,6 @@ export class UserDomainException extends DomainException {
     return new UserDomainException(message, this.invalidUserNameId)
   }
 
-  public static invalidUserStatus(userStatus: string) {
-    return new UserDomainException(`${userStatus} is not a valid User status`, this.invalidUserStatusId)
-  }
-
   public static invalidUserRole() {
     const validRolesList = Object.values(ValidUserRoles)
       .map((role) => `- ${role}`)
@@ -57,5 +54,13 @@ export class UserDomainException extends DomainException {
     const message = ['User role cannot be requested. Must be one of the following:', validRolesList].join('\n')
 
     return new UserDomainException(message, this.userRoleNotSelfAssignableId)
+  }
+
+  public static usernameAlreadyTaken(username: string) {
+    return new UserDomainException(`Username ${username} is already taken`, this.usernameAlreadyTakenId)
+  }
+
+  public static userAlreadyExists(userId: string) {
+    return new UserDomainException(`A user profile already exists for ${userId}`, this.userAlreadyExistsId)
   }
 }

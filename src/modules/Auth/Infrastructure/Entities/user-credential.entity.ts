@@ -1,5 +1,5 @@
 import { EntitySchema } from 'typeorm'
-import { UserRawModel } from '~/src/modules/User/Infrastructure/Entities/user.entity'
+import { IdentityRawModel } from '~/src/modules/Auth/Infrastructure/Entities/identity.entity'
 
 export type UserCredentialRawModel = {
   user_id: string
@@ -12,7 +12,7 @@ export type UserCredentialRawModel = {
   updated_at: Date
 }
 
-export type UserCredentialRawWitRelationships = UserCredentialRawModel & Partial<{ user: Promise<UserRawModel> }>
+export type UserCredentialRawWitRelationships = UserCredentialRawModel & Partial<{ identity: Promise<IdentityRawModel> }>
 
 export const UserCredentialEntity = new EntitySchema<UserCredentialRawWitRelationships>({
   name: 'UserCredentialEntity',
@@ -54,9 +54,9 @@ export const UserCredentialEntity = new EntitySchema<UserCredentialRawWitRelatio
     },
   },
   relations: {
-    user: {
+    identity: {
       type: 'one-to-one',
-      target: 'UserEntity',
+      target: 'IdentityEntity',
       joinColumn: {
         name: 'user_id',
         referencedColumnName: 'id',
