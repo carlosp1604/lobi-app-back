@@ -1,5 +1,5 @@
 import { DomainException } from '~/src/modules/Exception/Domain/DomainException'
-import { ValidUserRoles } from '~/src/modules/User/Domain/ValueObject/UserRole'
+import { SelfAssignableUserRoles, ValidUserRoles } from '~/src/modules/User/Domain/ValueObject/UserRole'
 
 export class UserDomainException extends DomainException {
   public readonly __brand = 'UserDomainException' as const
@@ -8,6 +8,7 @@ export class UserDomainException extends DomainException {
   public static invalidUserNameId = 'user_domain_invalid_user_user_name'
   public static invalidUserStatusId = 'user_domain_invalid_user_status'
   public static invalidUserRoleId = 'user_domain_invalid_user_role'
+  public static userRoleNotSelfAssignableId = 'user_domain_user_role_not_self_assignable'
 
   private constructor(message: string, id: string) {
     super(message, id, UserDomainException.name)
@@ -48,5 +49,13 @@ export class UserDomainException extends DomainException {
     const message = ['Invalid user role. Must be one of the following:', validRolesList].join('\n')
 
     return new UserDomainException(message, this.invalidUserRoleId)
+  }
+
+  public static userRoleNotSelfAssignable() {
+    const validRolesList = SelfAssignableUserRoles.map((role) => `- ${role}`).join('\n')
+
+    const message = ['User role cannot be requested. Must be one of the following:', validRolesList].join('\n')
+
+    return new UserDomainException(message, this.userRoleNotSelfAssignableId)
   }
 }

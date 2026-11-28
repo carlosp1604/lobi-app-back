@@ -8,6 +8,8 @@ export enum ValidUserRoles {
   ADMIN = 'admin',
 }
 
+export const SelfAssignableUserRoles: ReadonlyArray<ValidUserRoles> = [ValidUserRoles.SPORTSMAN, ValidUserRoles.OWNER]
+
 export class UserRole extends ValueObject<ValidUserRoles> {
   private __userRoleBrand: void
 
@@ -39,6 +41,28 @@ export class UserRole extends ValueObject<ValidUserRoles> {
     }
 
     return success(new UserRole(value as ValidUserRoles))
+  }
+
+  /**
+   * Creates a role that a user is allowed to request for themselves (e.g. during signup)
+   * Privileged roles (admin) can never be self-assigned
+   */
+  static safeCreateSelfAssignable(value: string): Result<UserRole, UserDomainException> {
+    const roleResult = this.safeCreate(value)
+
+    if (!roleResult.success) {
+      return roleResult
+    }
+
+    if (!roleResult.value.isSelfAssignable()) {
+      return fail(UserDomainException.userRoleNotSelfAssignable())
+    }
+
+    return roleResult
+  }
+
+  public isSelfAssignable(): boolean {
+    return SelfAssignableUserRoles.includes(this.value)
   }
 
   private static isValidUserRole(value: string): boolean {

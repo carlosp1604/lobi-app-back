@@ -28,6 +28,43 @@ describe('UserRole', () => {
     })
   })
 
+  describe('safeCreateSelfAssignable', () => {
+    it.each([ValidUserRoles.SPORTSMAN, ValidUserRoles.OWNER])(
+      'should return success when user role is self-assignable: %s',
+      (userRole) => {
+        const result = UserRole.safeCreateSelfAssignable(userRole)
+
+        expect(result.success).toBe(true)
+        expect(result['value'].value).toBe(userRole)
+      },
+    )
+
+    it('should return error when user role is admin', () => {
+      const result = UserRole.safeCreateSelfAssignable(ValidUserRoles.ADMIN)
+
+      expect(result.success).toBe(false)
+      expect(result['error']).toStrictEqual(UserDomainException.userRoleNotSelfAssignable())
+    })
+
+    it.each(UserRoleMother.INVALID_ROLES)('should return error when user role is not valid: %s', (userRole) => {
+      const result = UserRole.safeCreateSelfAssignable(userRole)
+
+      expect(result.success).toBe(false)
+      expect(result['error']).toStrictEqual(UserDomainException.invalidUserRole())
+    })
+  })
+
+  describe('isSelfAssignable', () => {
+    it('should return true for sportsman and owner', () => {
+      expect(UserRole.sportsman().isSelfAssignable()).toBe(true)
+      expect(UserRole.owner().isSelfAssignable()).toBe(true)
+    })
+
+    it('should return false for admin', () => {
+      expect(UserRole.fromString(ValidUserRoles.ADMIN).isSelfAssignable()).toBe(false)
+    })
+  })
+
   describe('factories', () => {
     it('factory should return sportsman', () => {
       const userRoleValueObject = UserRole.sportsman()

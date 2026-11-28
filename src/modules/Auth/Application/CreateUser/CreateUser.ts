@@ -191,7 +191,7 @@ export class CreateUser {
       inputErrors.push(CreateUserError.validationError('password', passwordResult.error.message))
     }
 
-    const roleResult = UserRole.safeCreate(request.requestedRole)
+    const roleResult = UserRole.safeCreateSelfAssignable(request.requestedRole)
     if (!roleResult.success) {
       inputErrors.push(CreateUserError.validationError('requestedRole', roleResult.error.message))
     }

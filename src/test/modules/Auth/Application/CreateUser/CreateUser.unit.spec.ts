@@ -23,7 +23,7 @@ import { VerificationTokenValueMother } from '~/src/test/mothers/VerificationTok
 import { PasswordHashMother } from '~/src/test/mothers/PasswordHashMother'
 import { CreateUser } from '~/src/modules/Auth/Application/CreateUser/CreateUser'
 import { Result } from '~/src/modules/Shared/Domain/Result'
-import { UserRole } from '~/src/modules/User/Domain/ValueObject/UserRole'
+import { UserRole, ValidUserRoles } from '~/src/modules/User/Domain/ValueObject/UserRole'
 import { UserTestBuilder } from '~/src/test/modules/User/Domain/UserTestBuilder'
 import { UserStatus } from '~/src/modules/User/Domain/ValueObject/UserStatus'
 import { UserCredentialTestBuilder } from '~/src/test/modules/Auth/Domain/UserCredentialTestBuilder'
@@ -368,6 +368,20 @@ describe('CreateUser', () => {
         const expectedDomainErrorMessage = UserDomainException.invalidUserRole().message
 
         const result = await useCase.execute({ ...baseRequest, requestedRole: invalidUserRole })
+
+        expect(result.success).toBe(false)
+        expect(result['error']).toStrictEqual(
+          CreateUserApplicationError.invalidInput([CreateUserError.validationError('requestedRole', expectedDomainErrorMessage)]),
+        )
+        expect(mockedHasherService.hash).not.toHaveBeenCalled()
+      })
+
+      it('should return error when requested role is admin', async () => {
+        const useCase = buildUseCase()
+
+        const expectedDomainErrorMessage = UserDomainException.userRoleNotSelfAssignable().message
+
+        const result = await useCase.execute({ ...baseRequest, requestedRole: ValidUserRoles.ADMIN })
 
         expect(result.success).toBe(false)
         expect(result['error']).toStrictEqual(
